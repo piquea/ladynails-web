@@ -111,11 +111,11 @@ function _webGuardarReserva_(r) {
     put('ID evento Calendar', _webEvento_(r, previo ? String(previo[WEB_C['ID evento Calendar']] || '') : '',
       previo ? String(previo[WEB_C['Manicurista']] || '') : ''));
 
-    if (previo) h.getRange(i + 2, 1, 1, WEB_COLS.length).setValues([fila]);
-    else h.appendRow(fila);
-    // Texto plano para que Sheets no convierta fechas, horas ni celulares
-    const n = previo ? i + 2 : h.getLastRow();
+    // Texto plano ANTES de escribir, para que Sheets no convierta fechas, horas ni celulares
+    const n = previo ? i + 2 : h.getLastRow() + 1;
     h.getRange(n, WEB_C['Fecha'] + 1, 1, 3).setNumberFormat('@');
+    h.getRange(n, WEB_C['Celular'] + 1).setNumberFormat('@');
+    h.getRange(n, 1, 1, WEB_COLS.length).setValues([fila]);
     const color = { 'Confirmada': '#D9F2D9', 'Anulada': '#EEEEEE', 'Atendida': '#E8E1DC' }[r.estado] || '#FFF2CC';
     h.getRange(n, 1, 1, WEB_COLS.length).setBackground(color);
   } finally {
@@ -160,4 +160,21 @@ function obtenerReservasWeb(fecha) {
     .filter(x => x[WEB_C['Fecha']] === f)
     .map(x => { const o = {}; WEB_COLS.forEach((c, i) => { o[c] = x[i]; }); return o; })
     .sort((a, b) => String(a['Hora inicio']).localeCompare(String(b['Hora inicio'])));
+}
+
+/** Reservas web del día para la vista RSM día (sin las anuladas). */
+function obtenerReservasWebRSM(fecha) {
+  return obtenerReservasWeb(fecha)
+    .filter(r => r['Estado'] !== 'Anulada' && !String(r['Nro servicio POS'] || '').trim())
+    .map(r => ({
+      codigo: r['Código'], cliente: r['Cliente'], manicurista: r['Manicurista'] || 'Sin asignar',
+      inicio: r['Hora inicio'], fin: r['Hora fin'], estado: r['Estado'], servicios: r['Servicios'],
+      total: App_num_(r['Total']), saldo: App_num_(r['Saldo']), abono: App_num_(r['Abono']),
+      celular: r['Celular'], sistema: r['Sistema'], diseno: r['Diseño'], notas: r['Notas']
+    }));
+}
+
+function App_num_(v) {
+  const n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.,-]/g, '').replace(',', '.'));
+  return isNaN(n) ? 0 : n;
 }

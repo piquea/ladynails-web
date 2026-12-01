@@ -1,0 +1,287 @@
+<style>
+  /* Reservas que llegan de la web ladynails.pe */
+  .rsm-ev.web { background: #fff7f2; border: 1.5px dashed #9b6e6c; }
+  .rsm-ev.web .rc-t { color: #722a2a; }
+  .rc-chip.web { background: #f3e3dd; color: #722a2a; }
+  .chip.web { background: #f3e3dd; color: #722a2a; }
+  .fr-c.web { background: repeating-linear-gradient(45deg, #9b6e6c 0 4px, #c9a9a2 4px 8px); }
+  .gc-leyenda i.cit-web { background: repeating-linear-gradient(45deg, #9b6e6c 0 4px, #c9a9a2 4px 8px); }
+</style>
+<section class="view" data-vista="rsm" id="vRSM">
+  <div class="agenda-bar no-print">
+    <button type="button" class="icon-btn" id="rsmPrev" title="Día anterior">‹</button>
+    <input type="date" id="rsmFecha">
+    <button type="button" class="icon-btn" id="rsmNext" title="Día siguiente">›</button>
+    <button type="button" class="btn ghost sm" id="rsmHoy">Hoy</button>
+    <button type="button" class="btn ghost sm" id="rsmManana">Mañana</button>
+    <select id="rsmMani" style="width:auto"></select>
+    <select id="rsmVer" style="width:auto">
+      <option value="todas">Todas las citas</option>
+      <option value="saldo">Solo con saldo</option>
+      <option value="pend">Sin finalizar</option>
+    </select>
+    <div class="grow"></div>
+    <button type="button" class="btn ghost sm" id="rsmFinTodos">✓ Finalizar todos</button>
+    <button type="button" class="btn ghost sm" id="rsmImprimir">🖨️ Imprimir</button>
+  </div>
+
+  <h2 id="rsmTitulo" class="rsm-tit"></h2>
+  <div class="rsm-resumen" id="rsmResumen"></div>
+  <div id="rsmCuerpo"><div class="empty">Cargando…</div></div>
+</section>
+
+<script>
+const RSM = (() => {
+  const $ = id => document.getElementById(id);
+  const { esc, money } = App;
+  let DATA = { citas: [], desde: '08:00', hasta: '21:00' };
+  const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+  const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'setiembre', 'octubre', 'noviembre', 'diciembre'];
+
+  function init() {
+    App.fillSelect($('rsmMani'), App.S.config.manicuristas, 'Todas las manicuristas');
+    $('rsmFecha').value = App.hoyISO();
+    $('rsmFecha').addEventListener('change', cargar);
+    $('rsmPrev').onclick = () => mover(-1);
+    $('rsmNext').onclick = () => mover(1);
+    $('rsmHoy').onclick = () => { $('rsmFecha').value = App.hoyISO(); cargar(); };
+    $('rsmManana').onclick = () => { $('rsmFecha').value = App.hoyISO(1); cargar(); };
+    $('rsmMani').onchange = render;
+    $('rsmVer').onchange = render;
+    $('rsmImprimir').onclick = () => window.print();
+    $('rsmFinTodos').onclick = finalizarTodos;
+    $('rsmCuerpo').addEventListener('click', e => {
+      const b = e.target.closest('[data-acc]');
+      if (!b) return;
+      const nro = b.dataset.nro;
+      const esWeb = DATA.citas.some(x => x.nro === nro && x.web);
+      if (esWeb && b.dataset.acc !== 'wa') return;
+      if (b.dataset.acc === 'cobrar') App.cobro.abrir(nro).then(r => { if (r) cargar(); });
+      if (b.dataset.acc === 'fin') finalizar([nro], b);
+      if (b.dataset.acc === 'editar' && !App.MANI) App.ir('pos', { editarNro: nro });
+      if (b.dataset.acc === 'wa') {
+        const c = DATA.citas.find(x => x.nro === nro);
+        if (c) window.open(App.waLink(c.whatsapp, ''), '_blank');
+      }
+    });
+  }
+
+  function mover(d) { $('rsmFecha').value = App.sumarDias($('rsmFecha').value || App.hoyISO(), d); cargar(); }
+
+  function onShow() { cargar(); }
+
+  async function cargar() {
+    const f = $('rsmFecha').value || App.hoyISO();
+    const [y, m, d] = f.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    $('rsmTitulo').textContent = `RSM del día · ${DIAS[dt.getDay()]} ${d} de ${MESES[m - 1]}`;
+    $('rsmCuerpo').innerHTML = '<div class="empty">Cargando…</div>';
+    try {
+      const [d, web] = await Promise.all([
+        App.run('obtenerRSMCalendario', f),
+        App.run('obtenerReservasWebRSM', f).catch(() => [])
+      ]);
+      DATA = d;
+      // Reservas de la web (ladynails.pe): se muestran junto a las citas del POS.
+      // Si ya se registró en el POS una cita con la misma manicurista y la misma hora, no se repite.
+      (web || []).forEach(w => {
+        if (DATA.citas.some(c => c.manicurista === w.manicurista && c.inicio === w.inicio)) return;
+        DATA.citas.push({
+          web: true, nro: w.codigo, cliente: w.cliente, manicurista: w.manicurista,
+          inicio: w.inicio, fin: w.fin, rango: w.inicio + ' - ' + w.fin,
+          servicios: w.servicios ? [{ servicio: w.servicios, cantidad: 1 }] : [],
+          status: w.estado, total: w.total, saldo: w.saldo, abono: w.abono, whatsapp: w.celular,
+          detalle: [w.sistema, w.diseno ? 'Diseño ' + w.diseno : '', w.notas].filter(Boolean).join(' · ')
+        });
+      });
+      render();
+    } catch (e) {
+      $('rsmCuerpo').innerHTML = `<div class="empty">No se pudo cargar: ${esc(App.errMsg(e))}</div>`;
+    }
+  }
+
+  const aMin = hm => { const p = String(hm || '').split(':'); return p.length > 1 ? (+p[0]) * 60 + (+p[1]) : NaN; };
+
+  function filtradas() {
+    const mani = $('rsmMani').value, ver = $('rsmVer').value;
+    return DATA.citas.filter(c =>
+      (!mani || c.manicurista === mani) &&
+      (ver !== 'saldo' || c.saldo > 0.009) &&
+      (ver !== 'pend' || c.status !== 'Finalizado'));
+  }
+
+  function resumen(lista) {
+    const fin = lista.filter(c => c.status === 'Finalizado').length;
+    const web = lista.filter(c => c.web).length;
+    const saldo = lista.reduce((a, c) => a + (c.saldo || 0), 0);
+    const conSaldo = lista.filter(c => c.saldo > 0.009).length;
+    const venta = lista.filter(c => !c.interno).reduce((a, c) => a + (c.total || 0), 0);
+    const internos = lista.filter(c => c.interno).length;
+    const porMani = {};
+    lista.forEach(c => { porMani[c.manicurista] = (porMani[c.manicurista] || 0) + 1; });
+    $('rsmResumen').innerHTML = [
+      `<span class="chip">📋 ${lista.length} cita(s)</span>`,
+      `<span class="chip ok">✓ ${fin} finalizada(s)</span>`,
+      `<span class="chip">💰 Venta ${money(venta)}</span>`,
+      `<span class="chip ${saldo > 0.009 ? 'warn' : 'ok'}">💵 Por cobrar ${money(saldo)}${conSaldo ? ' (' + conSaldo + ')' : ''}</span>`,
+      internos ? `<span class="chip lila">🤍 ${internos} interno(s)</span>` : '',
+      web ? `<span class="chip web">🌐 ${web} reserva(s) web</span>` : '',
+      ...Object.keys(porMani).sort().map(n => `<span class="chip gris">💅 ${esc(n)}: ${porMani[n]}</span>`)
+    ].join('');
+  }
+
+  const PXM = 1.35;                       // píxeles por minuto (81 px por hora)
+  const hhmm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  const COLOR_H = { 'Disponible': 'disp', 'Break': 'brk', 'Bloqueado': 'blq', 'No disponible': 'blq' };
+
+  function tarjetaWeb(c, top, alto, izq, ancho) {
+    const srv = c.servicios.map(s => s.servicio).join(' · ');
+    return `
+      <div class="rsm-ev web ${alto < 70 ? 'corta' : ''}"
+           style="top:${top}px;height:${alto}px;left:calc(${izq}% + 2px);width:calc(${ancho}% - 4px)" title="Reserva web ${esc(c.nro)} · ${esc(c.cliente)} · ${esc(c.rango)}">
+        <div class="rc-t">🌐 Web ${esc(c.nro)} - ${esc(c.cliente)}</div>
+        <div class="rc-s">${esc(c.rango)}${srv ? ' · ' + esc(srv) : ''}</div>
+        <div class="rc-s">${esc(c.status)}${c.detalle ? ' · ' + esc(c.detalle) : ''}</div>
+        <div class="rc-chips no-print-btn">
+          <span class="rc-chip web">🌐 Abono ${money(c.abono)} · Saldo ${money(c.saldo)}</span>
+          <span class="rc-chip mani">💅 ${esc(c.manicurista)}</span>
+          ${c.whatsapp ? `<button type="button" class="rc-chip ico" title="WhatsApp" data-acc="wa" data-nro="${esc(c.nro)}">💬</button>` : ''}
+        </div>
+      </div>`;
+  }
+
+  function tarjeta(c, top, alto, izq, ancho) {
+    if (c.web) return tarjetaWeb(c, top, alto, izq, ancho);
+    const fin = c.status === 'Finalizado';
+    const srv = c.servicios.length ? c.servicios.map(s => (s.cantidad > 1 ? s.cantidad + '× ' : '') + s.servicio).join(' · ') : '';
+    return `
+      <div class="rsm-ev ${fin ? 'fin' : ''} ${c.interno ? 'int' : ''} ${alto < 70 ? 'corta' : ''}"
+           style="top:${top}px;height:${alto}px;left:calc(${izq}% + 2px);width:calc(${ancho}% - 4px)" title="${esc(c.cliente)} · ${esc(c.rango || '')}">
+        <div class="rc-t">Nro Servicio ${esc(c.nro)} - ${esc(c.cliente)}</div>
+        <div class="rc-s">${esc(c.rango || c.inicio)}${srv ? ' · ' + esc(srv) : ''}</div>
+        <div class="rc-s">${esc(c.status)}${c.studio ? ' · ' + esc(c.studio) : ''}${c.interno ? ' · ' + esc(c.condicion) : ''}</div>
+        <div class="rc-chips no-print-btn">
+          ${c.saldo > 0.009
+            ? `<button type="button" class="rc-chip cobrar" data-acc="cobrar" data-nro="${esc(c.nro)}">💵 Cobrar ${money(c.saldo)}</button>`
+            : c.interno ? '<span class="rc-chip int">🤍 Interno</span>' : '<span class="rc-chip pagado">✓ Pagado</span>'}
+          <span class="rc-chip mani">💅 ${esc(c.manicurista)}</span>
+          ${fin ? '<span class="rc-chip ok">✓ Finalizado</span>'
+                : `<button type="button" class="rc-chip fin" data-acc="fin" data-nro="${esc(c.nro)}">✓ Finalizar</button>`}
+          ${App.MANI ? '' : `<button type="button" class="rc-chip ico" title="Editar" data-acc="editar" data-nro="${esc(c.nro)}">✏️</button>`}
+          ${c.whatsapp ? `<button type="button" class="rc-chip ico" title="WhatsApp" data-acc="wa" data-nro="${esc(c.nro)}">💬</button>` : ''}
+        </div>
+      </div>`;
+  }
+
+  /* Reparte las citas que se cruzan en columnas, como Google Calendar */
+  function carriles(evs) {
+    evs.sort((a, b) => a.i - b.i || b.f - a.f);
+    let grupo = [], finGrupo = -1;
+    const cerrar = () => {
+      const cols = [];
+      grupo.forEach(e => {
+        let k = cols.findIndex(fin => fin <= e.i);
+        if (k === -1) { k = cols.length; cols.push(0); }
+        cols[k] = e.f; e.col = k;
+      });
+      grupo.forEach(e => { e.ncol = cols.length; });
+    };
+    evs.forEach(e => {
+      if (grupo.length && e.i >= finGrupo) { cerrar(); grupo = []; finGrupo = -1; }
+      grupo.push(e); finGrupo = Math.max(finGrupo, e.f);
+    });
+    if (grupo.length) cerrar();
+    return evs;
+  }
+
+  function render() {
+    const lista = filtradas();
+    resumen(lista);
+    if (!DATA.citas.length && !(DATA.horarios || []).length) { $('rsmCuerpo').innerHTML = '<div class="empty">No hay citas ni horarios para este día 💅</div>'; return; }
+
+    const mani = $('rsmMani').value;
+    const manis = (DATA.manicuristas || []).filter(m => !mani || m === mani);
+    const hor = (DATA.horarios || []).filter(h => !mani || h.manicurista === mani);
+
+    const evs = [], sinHora = [];
+    lista.forEach(c => {
+      const i = aMin(c.inicio);
+      if (isNaN(i)) { sinHora.push(c); return; }
+      let f = aMin(c.fin);
+      if (isNaN(f) || f <= i) f = i + 60;
+      evs.push({ c, i, f });
+    });
+
+    let m0 = aMin(DATA.desde), m1 = aMin(DATA.hasta);
+    if (isNaN(m0)) m0 = 480;
+    if (isNaN(m1)) m1 = 1260;
+    evs.forEach(e => { m0 = Math.min(m0, e.i); m1 = Math.max(m1, e.f); });
+    hor.forEach(h => { m0 = Math.min(m0, aMin(h.horaInicio)); m1 = Math.max(m1, aMin(h.horaFin)); });
+    m0 = Math.floor(m0 / 60) * 60; m1 = Math.ceil(m1 / 60) * 60;
+    const alto = (m1 - m0) * PXM, y = m => (m - m0) * PXM;
+
+    // Líneas de hora
+    let lineas = '', etiquetas = '';
+    for (let m = m0; m <= m1; m += 60) {
+      lineas += `<div class="gc-linea" style="top:${y(m)}px"></div>`;
+      if (m < m1) etiquetas += `<div class="gc-hora" style="top:${y(m)}px">${hhmm(m)}</div>`;
+    }
+    const ahora = new Date(), esHoy = ($('rsmFecha').value || App.hoyISO()) === App.hoyISO();
+    const mAhora = ahora.getHours() * 60 + ahora.getMinutes();
+    const lineaAhora = esHoy && mAhora >= m0 && mAhora <= m1 ? `<div class="gc-ahora" style="top:${y(mAhora)}px"></div>` : '';
+
+    // Franja de horario por manicurista (disponible / break / citas)
+    const franjas = manis.map(m => {
+      const bloques = hor.filter(h => h.manicurista === m).map(h => {
+        const i = aMin(h.horaInicio), f = aMin(h.horaFin);
+        return `<i class="fr-b ${COLOR_H[h.estado] || 'disp'}" style="top:${y(i)}px;height:${(f - i) * PXM}px" title="${esc(m)} · ${esc(h.estado)} ${esc(h.horaInicio)}–${esc(h.horaFin)}"></i>`;
+      }).join('');
+      const citas = evs.filter(e => e.c.manicurista === m).map(e =>
+        `<i class="fr-c${e.c.web ? ' web' : ''}" style="top:${y(e.i)}px;height:${(e.f - e.i) * PXM}px" title="${esc(m)} · cita ${esc(e.c.nro)} ${hhmm(e.i)}–${hhmm(e.f)}"></i>`).join('');
+      const sinHor = !hor.some(h => h.manicurista === m);
+      return `<div class="fr-col ${sinHor ? 'sin' : ''}" title="${sinHor ? esc(m) + ': sin horario cargado' : esc(m)}">${bloques}${citas}</div>`;
+    }).join('');
+    const cabFranjas = manis.map(m => `<div class="fr-cab" title="${esc(m)}">${esc(m.slice(0, 3))}</div>`).join('');
+
+    carriles(evs);
+    const eventos = evs.map(e => tarjeta(e.c, y(e.i), Math.max((e.f - e.i) * PXM - 2, 30), e.col / e.ncol * 100, 100 / e.ncol)).join('');
+
+    $('rsmCuerpo').innerHTML = `
+      <div class="gc-leyenda"><span><i class="disp"></i> Disponible</span><span><i class="brk"></i> Break</span><span><i class="blq"></i> Bloqueado</span><span><i class="cit"></i> Con cita</span><span><i class="cit-web"></i> Reserva web</span>
+        <span class="sub">La franja de cada manicurista sale de <b>Agenda</b>.</span></div>
+      <div class="gc">
+        <div class="gc-cab"><div class="gc-g"></div><div class="fr-cabs">${cabFranjas}</div><div class="gc-cab-ev">Citas</div></div>
+        <div class="gc-cuerpo" style="height:${alto}px">
+          <div class="gc-g">${etiquetas}</div>
+          <div class="fr-cols">${franjas}</div>
+          <div class="gc-ev">${lineas}${lineaAhora}${eventos}</div>
+        </div>
+      </div>
+      ${sinHora.length ? `<div class="card" style="margin-top:10px"><div class="card-title">Sin hora</div>${sinHora.map(c => `<div>Nro ${esc(c.nro)} - ${esc(c.cliente)} · ${esc(c.manicurista)}</div>`).join('')}</div>` : ''}`;
+  }
+
+  async function finalizar(nros, btn) {
+    if (btn) App.cargando(btn, true, '…');
+    try {
+      const r = await App.run('finalizarServicios', nros);
+      DATA.citas.forEach(c => { if (nros.includes(c.nro)) c.status = 'Finalizado'; });
+      render();
+      App.toast(r.finalizados > 1 ? `✓ ${r.finalizados} servicios finalizados` : '✓ Servicio finalizado');
+    } catch (e) {
+      if (btn) App.cargando(btn, false);
+      App.toast('No se pudo finalizar: ' + App.errMsg(e), 'error');
+    }
+  }
+
+  function finalizarTodos() {
+    const nros = filtradas().filter(c => !c.web && c.status !== 'Finalizado').map(c => c.nro);
+    if (!nros.length) return App.toast('No hay citas por finalizar.');
+    if (!confirm(`¿Marcar como Finalizado ${nros.length} servicio(s) de la lista?`)) return;
+    finalizar(nros, $('rsmFinTodos')).then(() => App.cargando($('rsmFinTodos'), false));
+  }
+
+  return { init, onShow, cargar };
+})();
+
+App.registrarVista('rsm', RSM);
+</script>
