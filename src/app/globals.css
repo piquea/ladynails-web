@@ -200,10 +200,14 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .foto-etiqueta .firma { position: absolute; left: 20px; top: 16px; text-shadow: 0 1px 14px rgba(40, 15, 15, .7); color: var(--crema); font-family: var(--serif); font-style: italic; font-size: 19px; }
 .foto-etiqueta .vidrio { left: auto; width: min(62%, 330px); }
 .foto-etiqueta .vidrio h3 { font-size: 19px; }
+.foto-etiqueta img.foto-manos { object-position: 50% 55%; }
 @media (max-width: 800px) {
   .duo { grid-template-columns: 1fr; }
-  .foto-etiqueta { aspect-ratio: 4/5; }
-  .foto-etiqueta .vidrio { width: auto; left: 12px; }
+  /* En celular la leyenda va debajo de la foto: así no tapa las manos */
+  .foto-etiqueta { aspect-ratio: auto; display: flex; flex-direction: column; background: rgba(244, 241, 231, .08); }
+  .foto-etiqueta img { aspect-ratio: 4/4.4; height: auto; }
+  .foto-etiqueta img.foto-manos { object-position: 50% 88%; }
+  .foto-etiqueta .vidrio { position: static; width: auto; margin: 0; border-radius: 0; background: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 18px 20px 20px; }
 }
 
 /* Pilares */
@@ -262,8 +266,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .faq .resp { padding: 0 20px 20px 20px; font-size: 13.5px; line-height: 1.55; max-width: 720px; border-left: 1px solid rgba(244, 241, 231, .5); margin-left: 20px; padding-left: 14px; opacity: .86; }
 
 /* CTA final */
-.cta-foto { position: relative; border-radius: 30px; overflow: hidden; aspect-ratio: 21/7; min-height: 280px; }
-.cta-foto img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 58%; }
+.cta-foto { position: relative; border-radius: 30px; overflow: hidden; aspect-ratio: 21/8; min-height: 280px; }
+.cta-foto img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; }
 .cta-foto::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(244, 241, 231, .0) 40%, rgba(60, 25, 25, .45)); }
 .cta-foto .izq { position: absolute; left: 22px; top: 20px; font-size: 12px; color: var(--crema); z-index: 1; }
 .cta-foto .der { position: absolute; right: 26px; bottom: 24px; color: var(--crema); font-size: clamp(18px, 1.8vw, 24px); font-weight: 300; letter-spacing: -0.04em; max-width: 340px; line-height: 1.1; z-index: 1; }
@@ -635,3 +639,35 @@ html, body { overflow-x: clip; }
   .pn-barras { gap: 4px; height: 170px; }
 }
 @media (max-width: 520px) { .pn-kpi4 { grid-template-columns: 1fr; } .pn-mani { margin-left: 0; } }
+
+/* ---------- Reserva en celular: más ordenada ---------- */
+.res-barra { display: none; }
+@media (max-width: 960px) {
+  .resumen { order: 0; }
+  .reserva-main { border-radius: 24px; padding: 20px 16px 22px; }
+  .pasos { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; margin-bottom: 24px; }
+  .pasos button { width: 100%; flex-direction: column; gap: 6px; padding: 8px 2px; border-radius: 14px; font-size: 10.5px; line-height: 1.15; text-align: center; }
+  .pasos span { width: 30px; height: 30px; min-width: 0; padding: 0; border-radius: 10px; }
+  .pasos .activo button { background: #f3e3dd; }
+  .tarjetas-opc { gap: 8px; margin-top: 16px; }
+  .tarjetas-opc .lr-tipo { padding: 14px 16px; border-radius: 14px; }
+  .opcion { border-radius: 14px; padding: 14px; gap: 10px; font-size: 14.5px; }
+  .pestanas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pestana { border-radius: 12px; text-align: center; padding: 12px 10px; }
+  .horas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .hora { border-radius: 12px; }
+  .dia { border-radius: 14px; width: 64px; }
+  .bloque { margin-top: 20px; padding-top: 18px; }
+  .nav-pasos { position: sticky; bottom: 0; background: var(--blanco); margin: 24px -16px -22px; padding: 14px 16px; border-radius: 0 0 24px 24px; z-index: 5; }
+  .nav-pasos .btn { flex: 1; }
+  .res-barra {
+    display: flex; position: sticky; top: 84px; z-index: 6; margin: -4px 0 14px; align-items: center; justify-content: space-between; gap: 10px;
+    background: var(--vino); color: var(--crema); border-radius: 16px; padding: 12px 14px; font-size: 13px; border: 0; width: 100%; text-align: left; cursor: pointer;
+  }
+  .res-barra b { font-size: 16px; font-weight: 600; }
+  .res-barra small { display: block; color: var(--blush); font-size: 11.5px; margin-top: 2px; }
+  .res-barra i { font-style: normal; font-size: 12px; background: rgba(244, 241, 231, .16); border-radius: 999px; padding: 6px 10px; white-space: nowrap; }
+  .resumen { border-radius: 22px; padding: 20px; }
+  body:has(.reserva) .wa-flotante { display: none; }
+}
+@media (max-width: 380px) { .pasos button { font-size: 9.5px; } }

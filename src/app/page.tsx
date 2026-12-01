@@ -90,7 +90,7 @@ export default async function Inicio() {
                   Lady Nails te <span className="it">recibe</span><br />— y cuida cada detalle.
                 </h2>
               </div>
-              <p className="chica">Sin prisas. Sin sorpresas. Tu hora está separada solo para ti.</p>
+              <p className="chica">Técnica, higiene y calma en cada cita. Así se siente el cuidado bien hecho.</p>
             </div>
             <div className="duo">
               <div className="foto-etiqueta">
@@ -102,7 +102,7 @@ export default async function Inicio() {
                 </div>
               </div>
               <div className="foto-etiqueta">
-                <img src="/fotos/chrome-espejo.webp" alt="Manicure rosa con acabado perla" loading="lazy" style={{ objectPosition: "50% 55%" }} />
+                <img src="/fotos/chrome-espejo.webp" alt="Manicure rosa con acabado perla" loading="lazy" className="foto-manos" />
                 <span className="firma">El resultado</span>
                 <div className="vidrio">
                   <h3>Un acabado que se nota</h3>
@@ -179,7 +179,7 @@ export default async function Inicio() {
         {/* CTA */}
         <section className="contenedor seccion">
           <div className="cta-foto">
-            <img src="/fotos/proceso.webp" alt="" loading="lazy" />
+            <img src="/fotos/proceso-ancho.webp" alt="Manicurista de Lady Nails cuidando las uñas de una clienta" loading="lazy" width={1932} height={736} />
             <span className="izq">Tu momento, cada semana.</span>
             <p className="der">Elige tu hora en línea. El resto lo cuidamos nosotras.</p>
           </div>

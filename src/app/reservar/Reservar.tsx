@@ -187,6 +187,12 @@ export default function Reservar({ servicios: todos, horario, agenda: AGENDA, ab
   return (
     <div className="reserva">
       <div className="reserva-main">
+        {r.tienePrincipal && (
+          <button className="res-barra" onClick={() => document.getElementById("tu-cita")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+            <span><b>{soles(r.total)}</b> · {duracionTexto(r.duracion)}<small>Abono para separar {soles(pago === "tarjeta" ? cobroTarjeta : r.abono)}</small></span>
+            <i>Ver detalle ↓</i>
+          </button>
+        )}
         <ol className="pasos">
           {PASOS.map((p, i) => (
             <li key={p} className={i === paso ? "activo" : i < paso ? "hecho" : ""}>
@@ -438,7 +444,7 @@ export default function Reservar({ servicios: todos, horario, agenda: AGENDA, ab
         </div>
       </div>
 
-      <aside className="resumen">
+      <aside className="resumen" id="tu-cita">
         <p className="eyebrow">Tu cita</p>
         {!r.tienePrincipal && <p className="ayuda">Aún no eliges servicios.</p>}
         {r.tienePrincipal && r.items.map((s) => (

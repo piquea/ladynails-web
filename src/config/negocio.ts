@@ -35,9 +35,9 @@ export const EQUIPO = ["Helen", "Luisa", "Natalie"];
 
 // Fotos de ejemplo de cada tipo de diseño (se cambian desde el panel → Diseños)
 export const DISENOS: Record<string, string[]> = {
-  DSN001: ["/fotos/sis-rubber.webp", "/fotos/sis-builder.webp"],
-  DSN002: ["/fotos/sis-softgel.webp", "/fotos/sis-polygel.webp"],
-  DSN003: ["/fotos/sis-acrilicas.webp", "/fotos/sis-polygel.webp"],
+  DSN001: ["/fotos/disenos/clasico-1.webp", "/fotos/disenos/clasico-2.webp"],
+  DSN002: ["/fotos/disenos/signature-1.webp", "/fotos/disenos/signature-2.webp"],
+  DSN003: ["/fotos/disenos/premium-1.webp", "/fotos/disenos/premium-2.webp"],
 };
 
 export const AGENDA = {
