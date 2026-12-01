@@ -24,6 +24,7 @@ export async function sincronizarConPOS(codigo: string) {
   const d = r.detalle ?? {};
   const resultado = await enviarAlPOS({
     codigo: r.codigo,
+    nro: r.nro_pos ?? "",
     estado: ESTADO_POS[r.estado] ?? r.estado,
     fecha: r.fecha,
     horaInicio: String(r.hora_inicio).slice(0, 5),
@@ -41,9 +42,14 @@ export async function sincronizarConPOS(codigo: string) {
     metodoPago: r.metodo_pago,
     sistema: d.sistema ? `${d.sistema} (${d.hecho_en ?? ""}) · ${d.accion === "retoque" ? "retoque" : "retiro"}` : "",
     diseno: d.diseno ?? "",
+    items: r.items.map((i) => ({ codigo: (i as { codigo?: string }).codigo ?? "", nombre: i.nombre, etiqueta: i.etiqueta ?? "", precio: i.precio })),
     notas: r.notas ?? "",
     fotos: [r.constancia && "constancia", r.foto_manos && "manos", r.foto_referencia && "referencia"].filter(Boolean).join(", "),
   });
-  await actualizar(`reservas?id=eq.${r.id}`, { pos_sync: resultado, pos_sync_en: new Date().toISOString() }).catch((e) => console.error(e));
-  return resultado;
+  const estado = resultado.estado.startsWith("ok") ? "ok" : resultado.estado;
+  await actualizar(`reservas?id=eq.${r.id}`, {
+    pos_sync: estado, pos_sync_en: new Date().toISOString(),
+    ...(resultado.nro && !r.nro_pos ? { nro_pos: resultado.nro } : {}),
+  }).catch((e) => console.error(e));
+  return estado;
 }

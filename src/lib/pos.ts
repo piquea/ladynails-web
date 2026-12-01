@@ -33,9 +33,12 @@ export async function agendaPOS(fecha: string): Promise<AgendaPOS> {
   };
 }
 
-/** Envía (o actualiza) una reserva de la web a la hoja "Reservas Web" del POS. Devuelve "ok" o el error. */
-export async function enviarAlPOS(reserva: Record<string, unknown>): Promise<string> {
-  if (!URL_POS || !TOKEN) return "POS no configurado";
+/**
+ * Envía (o actualiza) una reserva de la web al POS: la registra como servicio (con su Nro de servicio)
+ * y en la hoja "Reservas Web". Devuelve "ok" o el error, y el Nro de servicio si el POS lo asignó.
+ */
+export async function enviarAlPOS(reserva: Record<string, unknown>): Promise<{ estado: string; nro?: string }> {
+  if (!URL_POS || !TOKEN) return { estado: "POS no configurado" };
   try {
     const r = await conTiempo(URL_POS, {
       method: "POST",
@@ -43,8 +46,9 @@ export async function enviarAlPOS(reserva: Record<string, unknown>): Promise<str
       body: JSON.stringify({ token: TOKEN, accion: "reserva", reserva }),
     }, 15000);
     const j = await r.json().catch(() => null);
-    return j?.ok ? "ok" : String(j?.error ?? `HTTP ${r.status}`).slice(0, 200);
+    const nro = j?.nro ? String(j.nro).slice(0, 20) : undefined;
+    return j?.ok ? { estado: j.aviso ? `ok · ${String(j.aviso).slice(0, 150)}` : "ok", nro } : { estado: String(j?.error ?? `HTTP ${r.status}`).slice(0, 200), nro };
   } catch (e) {
-    return String((e as Error).message || e).slice(0, 200);
+    return { estado: String((e as Error).message || e).slice(0, 200) };
   }
 }

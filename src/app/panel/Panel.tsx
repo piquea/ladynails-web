@@ -14,7 +14,7 @@ type Reserva = {
   foto_manos: string | null; foto_referencia: string | null;
   detalle: { sistema: string | null; hecho_en: string | null; accion: string | null; diseno: string } | null; total: number; abono: number; saldo: number;
   metodo_pago: string; constancia: string | null; notas: string | null; creado_en: string; pagado_en: string | null; mp_pago_id: string | null;
-  manicurista?: string | null; pos_sync?: string | null;
+  manicurista?: string | null; pos_sync?: string | null; nro_pos?: string | null;
 };
 type Bloqueo = { id: number; fecha: string; hora_inicio: string | null; hora_fin: string | null; cupos: number; motivo: string | null };
 type Reclamo = {
@@ -184,7 +184,7 @@ function Resumen({ ir }: { ir: (v: Vista, filtro?: string) => void }) {
           {!d.ultimas.length && <p className="ayuda">Aún no hay reservas.</p>}
           {d.ultimas.map((r) => (
             <div key={r.id} className="pn-fila">
-              <span><b>{r.cliente_nombre}</b><br /><small className="ayuda">{r.codigo} · {fechaLarga(r.fecha)} {hora12(r.hora_inicio.slice(0, 5))}</small></span>
+              <span><b>{r.cliente_nombre}</b><br /><small className="ayuda">{r.nro_pos ? `Nro ${r.nro_pos}` : r.codigo} · {fechaLarga(r.fecha)} {hora12(r.hora_inicio.slice(0, 5))}</small></span>
               <span style={{ textAlign: "right" }}><span className={`est ${ESTADO[r.estado]?.c}`}>{ESTADO[r.estado]?.t ?? r.estado}</span><br /><small>{soles(Number(r.total))}</small></span>
             </div>
           ))}
@@ -271,7 +271,7 @@ function Reservas({ filtroInicial, equipo }: { filtroInicial: string; equipo: st
               <div className="pn-hora"><b>{hora12(r.hora_inicio.slice(0, 5))}</b><span>{hora12(r.hora_fin.slice(0, 5))}</span></div>
               <div className="pn-info">
                 <p className="pn-nom">{r.cliente_nombre} {r.primera_vez && <span className="tag">1.ª vez</span>} <span className={`est ${ESTADO[r.estado]?.c}`}>{ESTADO[r.estado]?.t ?? r.estado}</span></p>
-                <p><a href={`https://wa.me/${r.cliente_celular.replace(/\D/g, "").replace(/^9/, "519")}`} target="_blank" rel="noopener">📱 {r.cliente_celular}</a>{r.cliente_email && <> · {r.cliente_email}</>} · {r.codigo}</p>
+                <p><a href={`https://wa.me/${r.cliente_celular.replace(/\D/g, "").replace(/^9/, "519")}`} target="_blank" rel="noopener">📱 {r.cliente_celular}</a>{r.cliente_email && <> · {r.cliente_email}</>} · {r.nro_pos ? <b>Nro {r.nro_pos}</b> : r.codigo}</p>
                 <p>{r.items.filter((i) => i.grupo !== "diseno" || i.precio).map((i) => `${i.etiqueta ?? GRUPO[i.grupo] ?? ""} ${i.nombre}`.trim()).join(" + ")}</p>
                 {r.detalle?.sistema && <p className="pn-notas">Tiene {r.detalle.sistema} ({r.detalle.hecho_en}) · {r.detalle.accion === "retoque" ? "pide retoque" : "pide retiro"}</p>}
                 {r.detalle && <p className="pn-notas">Diseño: {r.detalle.diseno}</p>}

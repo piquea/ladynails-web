@@ -30,6 +30,8 @@ export type Seleccion = {
 export type Item = Servicio & { etiqueta: string };
 
 export const DISENO_BASE = "DSN001";
+/** Diseños que se pueden elegir para pedicure (solo pies): Clásico y Signature */
+export const DISENOS_PEDI = ["DSN001", "DSN002"];
 
 /** Arma la reserva: lista de servicios, totales y qué falta en cada paso */
 export function armar(entrada: Seleccion, todos: Servicio[], montoAbono: number) {
@@ -64,7 +66,8 @@ export function armar(entrada: Seleccion, todos: Servicio[], montoAbono: number)
     if (sel.modo === "pedi" || sel.quierePedi) add(sel.pedicure, "Pedicure");
   }
   const paso2 = sel.modo === "pedi" ? items.some((i) => i.grupo === "pedicure") : !sel.quierePedi || conPack || items.some((i) => i.grupo === "pedicure");
-  add(sel.diseno || DISENO_BASE, "Diseño");
+  const diseno = sel.modo === "pedi" && !DISENOS_PEDI.includes(sel.diseno || DISENO_BASE) ? DISENO_BASE : sel.diseno || DISENO_BASE;
+  add(diseno, "Diseño");
 
   const total = items.reduce((a, s) => a + s.precio, 0);
   const duracion = items.reduce((a, s) => a + s.duracion, 0);

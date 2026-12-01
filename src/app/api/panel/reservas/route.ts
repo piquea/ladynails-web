@@ -36,7 +36,8 @@ export async function PATCH(req: Request) {
       ? await actualizar(`reservas?id=eq.${id}`, cambios)
       : await consultar(`reservas?id=eq.${id}&select=*`);
     if (r) {
-      await Promise.all([sincronizarConPOS(r.codigo), estado === "confirmada" ? avisarClienta(r.codigo, "confirmada") : null]);
+      await sincronizarConPOS(r.codigo);
+      if (estado === "confirmada") await avisarClienta(r.codigo, "confirmada");
       [r] = await consultar(`reservas?id=eq.${id}&select=*`);
     }
     return NextResponse.json({ reserva: r });

@@ -6,12 +6,12 @@ import { useSearchParams } from "next/navigation";
 import type { Ajustes } from "@/lib/ajustes";
 import { activos, buscar, duracionTexto, enOferta, soles, type Servicio } from "@/lib/catalogo";
 import { ahoraLima, diaAbierto, fechaLarga, hora12, sumarDias } from "@/lib/agenda";
-import { DISENO_BASE, SISTEMAS_ACTUALES, armar, packSugerido, type Seleccion } from "@/lib/flujo";
+import { DISENO_BASE, DISENOS_PEDI, SISTEMAS_ACTUALES, armar, packSugerido, type Seleccion } from "@/lib/flujo";
 
 /* eslint-disable @next/next/no-img-element */
 
 const PASOS = ["Tus manos", "Pedicure", "Diseño", "Fecha y hora", "Tus datos", "Abono"];
-type Listo = { codigo: string; whatsapp: string; guardado: boolean };
+type Listo = { codigo: string; nro?: string | null; whatsapp: string; guardado: boolean };
 type Props = Pick<Ajustes, "servicios" | "horario" | "agenda" | "abono" | "metodosPago" | "politicas" | "disenos"> & {
   whatsapp: string; direccion: string; tarjeta: { disponible: boolean; cobrar: "abono" | "total" };
 };
@@ -146,11 +146,18 @@ export default function Reservar({ servicios: todos, horario, agenda: AGENDA, ab
     } finally { setEnviando(false); }
   }
 
+  /** Nueva reserva para otra persona: mismo día y mismos datos de contacto */
+  function otraPersona() {
+    setListo(null); setPaso(0); setSelState({ diseno: DISENO_BASE });
+    setFotoManos(null); setFotoRef(null); setOkDiseno(false); setHora(""); setArchivo(null); setAcepto(false); setNotas("");
+    setCliente((c) => ({ ...c, nombre: "", primeraVez: true }));
+  }
+
   if (listo) {
     return (
       <div className="reserva-listo">
         <img src="/marca/emblema-vino.png" alt="" width={70} height={59} style={{ margin: "0 auto 18px" }} />
-        <p className="eyebrow">Reserva {listo.codigo}</p>
+        <p className="eyebrow">{listo.nro ? `Nro de servicio ${listo.nro}` : `Reserva ${listo.codigo}`}</p>
         <h1 className="titulo-l" style={{ margin: "10px 0 16px" }}>¡Listo, <span className="it">{cliente.nombre.split(" ")[0]}!</span></h1>
         <p style={{ fontSize: 15, lineHeight: 1.6, maxWidth: 540, margin: "0 auto" }}>
           Recibimos tu solicitud para el <b>{fechaLarga(fecha).toLowerCase()}</b> a las <b>{hora12(hora)}</b>. Validaremos tu abono de <b>{soles(r.abono)}</b> y te enviaremos la <b>confirmación de tu servicio por WhatsApp</b>.
@@ -158,8 +165,10 @@ export default function Reservar({ servicios: todos, horario, agenda: AGENDA, ab
         <p className="chica" style={{ margin: "14px auto 26px", maxWidth: 440 }}>Saldo a pagar en el studio: {soles(r.saldo)}. {direccion}.</p>
         <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
           <a className="btn btn-oscuro" href={listo.whatsapp} target="_blank" rel="noopener">Enviar mi reserva por WhatsApp</a>
+          <button className="btn btn-claro" onClick={otraPersona}>+ Agendar a otra persona</button>
           <Link className="btn btn-claro" href="/">Volver al inicio</Link>
         </div>
+        <p className="chica" style={{ margin: "16px auto 0", maxWidth: 440 }}>¿Vienes acompañada? Agenda a cada persona por separado: cada una tiene su propio Nro de servicio y su abono.</p>
         {!listo.guardado && <p className="chica" style={{ margin: "18px auto 0" }}>Importante: envía tu reserva por WhatsApp para que la registremos.</p>}
       </div>
     );
@@ -214,7 +223,7 @@ export default function Reservar({ servicios: todos, horario, agenda: AGENDA, ab
                 ["sistema", "Tengo un sistema puesto", "Gel, Rubber, PolyGel, Acrílicas o Builder Gel."],
                 ["pedi", "Solo quiero pedicure", "Sin servicio de manos."],
               ] as const).map(([v, t, d]) => (
-                <button key={v} className={`lr-tipo ${sel.modo === v ? "on" : ""}`} onClick={() => set({ modo: v, ...(v === "pedi" ? { quierePedi: true, pack: undefined } : {}) })}>
+                <button key={v} className={`lr-tipo ${sel.modo === v ? "on" : ""}`} onClick={() => set({ modo: v, ...(v === "pedi" ? { quierePedi: true, pack: undefined, ...(DISENOS_PEDI.includes(sel.diseno ?? DISENO_BASE) ? {} : { diseno: DISENO_BASE }) } : {}) })}>
                   <b>{t}</b><span>{d}</span>
                 </button>
               ))}
@@ -273,7 +282,9 @@ export default function Reservar({ servicios: todos, horario, agenda: AGENDA, ab
         {/* 02 · PEDICURE */}
         {paso === 1 && (
           <section>
-            <h1 className="titulo-m">¿Sumamos <span className="it">pedicure?</span></h1>
+            {sel.modo === "pedi"
+              ? <><h1 className="titulo-m">Consiente tus <span className="it">pies</span></h1><p className="ayuda">Elige tu pedicure. En el siguiente paso eliges el diseño.</p></>
+              : <h1 className="titulo-m">¿Sumamos <span className="it">pedicure?</span></h1>}
             {sel.modo !== "pedi" && (
               <div className="pestanas" style={{ marginTop: 20 }}>
                 <button className={`pestana ${!sel.quierePedi ? "activa" : ""}`} onClick={() => set({ quierePedi: false, pedicure: undefined, pack: undefined })}>Solo manos</button>
@@ -315,9 +326,9 @@ export default function Reservar({ servicios: todos, horario, agenda: AGENDA, ab
         {paso === 2 && (
           <section>
             <h1 className="titulo-m">¿Qué <span className="it">diseño</span> quieres?</h1>
-            <p className="ayuda">Elige el tipo según las indicaciones y mira los ejemplos. Luego adjunta la foto del diseño que quieres.</p>
-            <div className="tarjetas-opc">
-              {S.filter((s) => s.grupo === "diseno").map((s) => (
+            <p className="ayuda">{sel.modo === "pedi" ? "Para pedicure tenemos diseño Clásico (sin costo) y Signature (+ S/ 15)." : "Elige el tipo según las indicaciones y mira los ejemplos."} Luego adjunta la foto del diseño que quieres.</p>
+            <div className={`tarjetas-opc ${sel.modo === "pedi" ? "dos" : ""}`}>
+              {S.filter((s) => s.grupo === "diseno" && (sel.modo !== "pedi" || DISENOS_PEDI.includes(s.codigo))).map((s) => (
                 <button key={s.codigo} className={`lr-tipo ${(sel.diseno ?? DISENO_BASE) === s.codigo ? "on" : ""}`} onClick={() => set({ diseno: s.codigo })}>
                   <b>{s.nombre} <em className="precio-dis">{s.precio ? `+ ${soles(s.precio)}` : "Incluido"}</em></b>
                   <span>{s.detalle}</span>

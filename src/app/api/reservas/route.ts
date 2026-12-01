@@ -8,7 +8,7 @@ import { aHora, aMin, ahoraLima, fechaLarga, hora12, sumarDias } from "@/lib/age
 import { agendaDelDia, horasDisponibles, quienAtiende } from "@/lib/ocupacion";
 import { sincronizarConPOS } from "@/lib/posReserva";
 import { avisarClienta } from "@/lib/avisos";
-import { actualizar, insertar, subirArchivo, supabaseConfigurado } from "@/lib/supabase";
+import { actualizar, consultar, insertar, subirArchivo, supabaseConfigurado } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
@@ -88,6 +88,7 @@ export async function POST(req: Request) {
   };
   let guardado = false;
   let pagar: string | null = null;
+  let nro: string | null = null;
 
   if (supabaseConfigurado()) {
     try {
@@ -145,10 +146,11 @@ export async function POST(req: Request) {
         await actualizar(`reservas?id=eq.${fila.id}`, { mp_preferencia: pref.id });
         pagar = pref.link;
       } else {
-        await Promise.all([
-          sincronizarConPOS(codigo).catch((e) => console.error("POS", e)),
-          avisarClienta(codigo, "recibida"),
-        ]);
+        // Primero el POS (asigna el Nro de servicio) y luego el correo, que ya lo lleva
+        await sincronizarConPOS(codigo).catch((e) => console.error("POS", e));
+        const [f] = (await consultar(`reservas?id=eq.${fila.id}&select=nro_pos`).catch(() => [])) as { nro_pos: string | null }[];
+        nro = f?.nro_pos ?? null;
+        await avisarClienta(codigo, "recibida");
       }
     } catch (e) {
       console.error("reserva", e);
@@ -159,7 +161,7 @@ export async function POST(req: Request) {
   const texto = [
     `Hola Lady Nails 💅🏻 Acabo de reservar en la web.`,
     ``,
-    `*Reserva ${codigo}*`,
+    nro ? `*Nro de servicio ${nro}*` : `*Reserva ${codigo}*`,
     `👤 ${nombre}`,
     `📅 ${fechaLarga(datos.fecha)} · ${hora12(datos.hora)} (${duracionTexto(r.duracion)})`,
     ...(detalle.sistema ? [`💅🏻 Tengo ${detalle.sistema} (${detalle.hecho_en})${fotoManos ? " · foto adjunta en la web" : ""}`] : []),
@@ -173,6 +175,7 @@ export async function POST(req: Request) {
 
   return NextResponse.json({
     codigo,
+    nro,
     guardado,
     pagar,
     resumen: { fecha: datos.fecha, hora: datos.hora, horaFin, total: r.total, abono: cobro, saldo: r.total - cobro },

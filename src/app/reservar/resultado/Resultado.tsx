@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { fechaLarga, hora12 } from "@/lib/agenda";
 import { soles } from "@/lib/catalogo";
 
-type Estado = { estado: string; pagado: boolean; fecha: string; hora: string; abono: number; saldo: number };
+type Estado = { nro?: string | null; estado: string; pagado: boolean; fecha: string; hora: string; abono: number; saldo: number };
 
 export default function Resultado({ whatsapp, direccion }: { whatsapp: string; direccion: string }) {
   const sp = useSearchParams();
@@ -25,7 +25,7 @@ export default function Resultado({ whatsapp, direccion }: { whatsapp: string; d
       if (!r.ok) return setError(j.error ?? "No encontramos tu reserva.");
       setE(j);
       // El aviso de Mercado Pago puede tardar unos segundos
-      if (!j.pagado && mp !== "rechazado" && ++n < 8) setTimeout(revisar, 3000);
+      if ((!j.pagado || !j.nro) && mp !== "rechazado" && ++n < 8) setTimeout(revisar, 3000);
     };
     revisar();
     return () => { vivo = false; };
@@ -42,7 +42,7 @@ export default function Resultado({ whatsapp, direccion }: { whatsapp: string; d
     <div className="reserva-listo">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/marca/emblema-vino.png" alt="" width={70} height={59} style={{ margin: "0 auto 18px" }} />
-      <p className="eyebrow">Reserva {codigo}</p>
+      <p className="eyebrow">{e?.nro ? `Nro de servicio ${e.nro}` : `Reserva ${codigo}`}</p>
       <h1 className="titulo-l" style={{ margin: "10px 0 16px" }}>{titulo}</h1>
       <p style={{ fontSize: 15, lineHeight: 1.6, maxWidth: 520, margin: "0 auto 26px" }}>{texto}</p>
       {e?.pagado && <p className="chica" style={{ margin: "-12px auto 24px", maxWidth: 420 }}>{direccion}.</p>}
