@@ -12,6 +12,48 @@ const CONTACTO: [keyof Ajustes["negocio"], string][] = [
   ["mapa", "Link de Google Maps"], ["razonSocial", "Razón social"], ["ruc", "RUC"],
 ];
 
+/* eslint-disable @next/next/no-img-element */
+
+function FotosDiseno({ codigo, nombre, fotos, cambiar }: { codigo: string; nombre: string; fotos: string[]; cambiar: (f: string[]) => void }) {
+  const [subiendo, setSubiendo] = useState(false);
+  const [error, setError] = useState("");
+  async function subir(lista: FileList | null) {
+    if (!lista?.length) return;
+    setSubiendo(true); setError("");
+    const nuevas: string[] = [];
+    for (const archivo of Array.from(lista).slice(0, 8 - fotos.length)) {
+      const f = new FormData(); f.append("foto", archivo); f.append("carpeta", `disenos-${codigo.toLowerCase()}`);
+      const r = await fetch("/api/panel/fotos", { method: "POST", body: f });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { setError(j.error ?? "No se pudo subir."); break; }
+      nuevas.push(j.url);
+    }
+    if (nuevas.length) cambiar([...fotos, ...nuevas]);
+    setSubiendo(false);
+  }
+  return (
+    <div className="pn-metodo">
+      <b>{nombre}</b> <span className="ayuda" style={{ margin: 0 }}>· {fotos.length} de 8 fotos</span>
+      <div className="pn-fotos">
+        {fotos.map((u, i) => (
+          <figure key={u + i}>
+            <img src={u} alt="" />
+            <button title="Quitar" onClick={() => cambiar(fotos.filter((_, j) => j !== i))}>×</button>
+            {i > 0 && <button className="izq" title="Mover a la izquierda" onClick={() => { const c = [...fotos]; [c[i - 1], c[i]] = [c[i], c[i - 1]]; cambiar(c); }}>‹</button>}
+          </figure>
+        ))}
+        {fotos.length < 8 && (
+          <label className="pn-foto-nueva">
+            <input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(e) => subir(e.target.files)} />
+            {subiendo ? "Subiendo…" : "+ Subir fotos"}
+          </label>
+        )}
+      </div>
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+}
+
 export default function Contenido() {
   const [aj, setAj] = useState<Ajustes | null>(null);
   const [sec, setSec] = useState("servicios");
@@ -51,7 +93,7 @@ export default function Contenido() {
   return (
     <section className="pn-cont">
       <aside className="pn-secs">
-        {[["servicios", "Servicios y precios"], ["portada", "Textos de portada"], ["horario", "Horario y agenda"], ["pagos", "Abono y métodos de pago"], ["politicas", "Políticas de reserva"], ["contacto", "Contacto y empresa"]].map(([id, t]) => (
+        {[["servicios", "Servicios y precios"], ["disenos", "Fotos de diseños"], ["portada", "Textos de portada"], ["horario", "Horario y agenda"], ["pagos", "Abono y métodos de pago"], ["politicas", "Políticas de reserva"], ["contacto", "Contacto y empresa"]].map(([id, t]) => (
           <button key={id} className={sec === id ? "on" : ""} onClick={() => setSec(id)}>{t}</button>
         ))}
         <div className="pn-guardar">
@@ -86,6 +128,15 @@ export default function Contenido() {
           <button className="btn btn-claro btn-chico" style={{ marginTop: 14 }} onClick={nuevoServicio}>+ Agregar servicio en {GRUPOS.find((g) => g.id === grupo)?.nombre}</button>
         </>}
 
+        {sec === "disenos" && <>
+          <h2>Fotos de ejemplo de cada diseño</h2>
+          <p className="ayuda">Se muestran como collage en la reserva cuando la clienta toca un tipo de diseño. La primera foto sale más grande. Después de subir o quitar fotos, presiona «Guardar cambios».</p>
+          {aj.servicios.filter((s) => s.grupo === "diseno").map((s) => (
+            <FotosDiseno key={s.codigo} codigo={s.codigo} nombre={s.nombre} fotos={aj.disenos[s.codigo] ?? []}
+              cambiar={(f) => upd({ disenos: { ...aj.disenos, [s.codigo]: f } })} />
+          ))}
+        </>}
+
         {sec === "portada" && <>
           <h2>Textos de portada</h2>
           <div className="campos">
@@ -116,7 +167,10 @@ export default function Contenido() {
           </div>
           <h2 style={{ marginTop: 30 }}>Agenda en línea</h2>
           <div className="campos">
-            <label>Citas a la vez (manicuristas)<input type="number" min={1} max={20} value={aj.agenda.manicuristas} onChange={(e) => upd({ agenda: { ...aj.agenda, manicuristas: Number(e.target.value) } })} /></label>
+            <label className="ancho">Manicuristas, en el orden en que se asignan las citas (una por línea)
+              <textarea rows={3} value={aj.equipo.join("\n")} onChange={(e) => upd({ equipo: e.target.value.split("\n") })} />
+              <small>Si el punto de venta está conectado, la web usa los horarios de trabajo y las citas de cada una desde ahí.</small>
+            </label>
             <label>Horas de inicio cada
               <select value={aj.agenda.intervaloMin} onChange={(e) => upd({ agenda: { ...aj.agenda, intervaloMin: Number(e.target.value) } })}>
                 {[15, 30, 45, 60].map((m) => <option key={m} value={m}>{m} minutos</option>)}

@@ -25,14 +25,12 @@ export default function Pie({ aj }: { aj: Ajustes }) {
             <img src="/marca/emblema-crema.png" alt="" width={300} height={251} className="emb" />
             <span className="titulo-pie">¡Hola, somos <span className="it">Lady Nails!</span></span>
           </div>
-          <p>Un espacio creado para que disfrutes el cuidado de tus manos y pies. En Lady Nails combinamos técnica, detalle y dedicación para realzar la belleza de tus uñas, respetando siempre su naturaleza y priorizando su cuidado.</p>
+          <p>Un espacio creado para que disfrutes el cuidado de tus manos y pies. Combinamos técnica, detalle y dedicación para realzar la belleza de tus uñas, respetando siempre su naturaleza y priorizando su cuidado.</p>
           <p className="pie-sub">✨ Lo que nos hace especiales:</p>
           <ul>
             <li>Atención personalizada en cada servicio, porque cada detalle importa.</li>
-            <li>Técnicas especializadas que priorizan el cuidado de tu uña natural.</li>
             <li>Manicure, pedicure, Rubber, Builder Gel, Soft Gel, PolyGel y Acrílicas.</li>
             <li>Un ambiente acogedor donde cada visita se convierte en un momento para ti.</li>
-            <li>Reserva tu cita online y asegura tu horario con un abono de S/ {aj.abono.monto.toFixed(2)}.</li>
           </ul>
         </div>
 

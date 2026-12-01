@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { horasLibres } from "@/lib/agenda";
-import { ocupacionDelDia } from "@/lib/ocupacion";
+import { agendaDelDia, horasDisponibles } from "@/lib/ocupacion";
 import { obtenerAjustes } from "@/lib/ajustes";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +13,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Datos inválidos" }, { status: 400 });
   try {
     const aj = await obtenerAjustes();
-    const horas = horasLibres(fecha, duracion, await ocupacionDelDia(fecha, aj.agenda.manicuristas), aj.horario, aj.agenda);
+    const horas = horasDisponibles(fecha, duracion, await agendaDelDia(fecha, aj), aj);
     return NextResponse.json({ horas });
   } catch (e) {
     console.error("disponibilidad", e);

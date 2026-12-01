@@ -28,7 +28,8 @@ Usa la hoja **"Servicios"**; los códigos (MNC001, PCK001…) son los mismos del
   - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` — base de datos
   - `ADMIN_CLAVE` — clave del panel
   - `MP_ACCESS_TOKEN` — Access Token de producción de Mercado Pago de Lady Nails (pago con tarjeta)
-  - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, opcional `SMTP_COPIA` — correos del Libro de Reclamaciones
+  - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, opcional `SMTP_COPIA` — correos desde hola@ladynails.pe (reserva recibida, cita confirmada y Libro de Reclamaciones)
+  - `POS_API_URL`, `POS_TOKEN` — conexión con el punto de venta (ver `pos/Web.gs` en el chat): agenda por manicurista y hoja «Reservas Web»
 - **Mercado Pago** — en su panel, Webhooks → URL `https://TU-WEB/api/mercadopago/webhook`, evento *Pagos*
 - **GitHub** — guarda el código
 

@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { ABONO, AGENDA, HERO, HORARIO, METODOS_PAGO, NEGOCIO, POLITICAS, TARJETA, type Horario, type MetodoPago } from "@/config/negocio";
+import { ABONO, AGENDA, DISENOS, EQUIPO, HERO, HORARIO, METODOS_PAGO, NEGOCIO, POLITICAS, TARJETA, type Horario, type MetodoPago } from "@/config/negocio";
 import { SERVICIOS_BASE, type Servicio } from "@/lib/catalogo";
 import { consultar, supabaseConfigurado } from "@/lib/supabase";
 
@@ -8,6 +8,8 @@ export type Ajustes = {
   hero: typeof HERO;
   horario: Horario;
   agenda: typeof AGENDA;
+  equipo: string[];
+  disenos: Record<string, string[]>;
   abono: typeof ABONO;
   tarjeta: typeof TARJETA;
   metodosPago: MetodoPago[];
@@ -20,6 +22,8 @@ export const AJUSTES_BASE: Ajustes = {
   hero: HERO,
   horario: HORARIO,
   agenda: AGENDA,
+  equipo: EQUIPO,
+  disenos: DISENOS,
   abono: ABONO,
   tarjeta: TARJETA,
   metodosPago: METODOS_PAGO,
@@ -91,12 +95,23 @@ export function normalizar(entrada: unknown): Ajustes {
     }];
   });
 
+  const equipo = [...new Set((Array.isArray(e.equipo) ? e.equipo : B.equipo).map((x) => txt(x, 40)).filter(Boolean))].slice(0, 20);
+  const dis = obj(e.disenos);
+  const disenos: Record<string, string[]> = {};
+  for (const [k, v] of Object.entries("disenos" in e ? dis : B.disenos)) {
+    const urls = (Array.isArray(v) ? v : []).map((u) => txt(u, 400)).filter((u) => /^(https:\/\/|\/)/.test(u)).slice(0, 8);
+    if (urls.length) disenos[k.toUpperCase().slice(0, 20)] = urls;
+  }
+  const eq = equipo.length ? equipo : B.equipo;
+
   return {
     negocio,
+    equipo: eq,
+    disenos,
     hero: { titulo1: txt(h.titulo1, 60) || B.hero.titulo1, titulo2: txt(h.titulo2, 60), bajada: txt(h.bajada, 300) || B.hero.bajada, nota: txt(h.nota, 200) || B.hero.nota },
     horario,
     agenda: {
-      manicuristas: Math.round(num(g.manicuristas, 1, 20, B.agenda.manicuristas)),
+      manicuristas: eq.length,
       intervaloMin: [15, 30, 45, 60].includes(Number(g.intervaloMin)) ? Number(g.intervaloMin) : B.agenda.intervaloMin,
       anticipacionHoras: num(g.anticipacionHoras, 0, 72, B.agenda.anticipacionHoras),
       diasAdelante: Math.round(num(g.diasAdelante, 1, 120, B.agenda.diasAdelante)),

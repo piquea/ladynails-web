@@ -30,6 +30,16 @@ export const HORARIO: Horario = {
   6: { abre: "10:00", cierra: "19:00" },
 };
 
+// Manicuristas en el orden en que se asignan las citas de la web (igual que en el punto de venta)
+export const EQUIPO = ["Helen", "Luisa", "Natalie"];
+
+// Fotos de ejemplo de cada tipo de diseño (se cambian desde el panel → Diseños)
+export const DISENOS: Record<string, string[]> = {
+  DSN001: ["/fotos/sis-rubber.webp", "/fotos/sis-builder.webp"],
+  DSN002: ["/fotos/sis-softgel.webp", "/fotos/sis-polygel.webp"],
+  DSN003: ["/fotos/sis-acrilicas.webp", "/fotos/sis-polygel.webp"],
+};
+
 export const AGENDA = {
   manicuristas: 3, // citas que se pueden atender a la vez
   intervaloMin: 30, // cada cuánto se ofrece una hora de inicio

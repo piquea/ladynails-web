@@ -1,3 +1,5 @@
+import { sincronizarConPOS } from "@/lib/posReserva";
+import { avisarClienta } from "@/lib/avisos";
 import { NextResponse } from "next/server";
 import { actualizar, consultar } from "@/lib/supabase";
 import { obtenerPago } from "@/lib/mercadopago";
@@ -28,6 +30,7 @@ async function procesar(req: Request) {
   }
   // Si la reserva se había liberado por tiempo, se reactiva igual: la clienta ya pagó
   await actualizar(`reservas?id=eq.${r.id}`, { estado: "confirmada", pagado_en: new Date().toISOString(), mp_pago_id: String(pago.id) });
+  await Promise.all([sincronizarConPOS(pago.external_reference).catch((e) => console.error("POS", e)), avisarClienta(pago.external_reference, "confirmada")]);
 }
 
 export async function POST(req: Request) {

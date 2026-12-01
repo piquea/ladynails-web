@@ -98,3 +98,11 @@ alter table reservas add column if not exists foto_manos text;       -- estado a
 alter table reservas add column if not exists foto_referencia text;  -- referencia de diseño (opcional)
 alter table reservas add column if not exists detalle jsonb;         -- sistema actual, dónde se hizo, retoque/retiro, diseño
 update storage.buckets set file_size_limit = 8388608 where id = 'constancias';
+
+-- ===== Dic 2026: manicurista asignada, sincronización con el POS y fotos de la web =====
+alter table public.reservas add column if not exists manicurista text;
+alter table public.reservas add column if not exists pos_sync text;
+alter table public.reservas add column if not exists pos_sync_en timestamptz;
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('sitio', 'sitio', true, 6291456, array['image/jpeg','image/png','image/webp'])
+on conflict (id) do nothing;

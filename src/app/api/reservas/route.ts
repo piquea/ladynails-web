@@ -4,8 +4,10 @@ import { obtenerAjustes } from "@/lib/ajustes";
 import { crearLinkPago, mpConfigurado } from "@/lib/mercadopago";
 import { duracionTexto, soles } from "@/lib/catalogo";
 import { armar, type Seleccion } from "@/lib/flujo";
-import { aHora, aMin, ahoraLima, fechaLarga, hora12, horasLibres, sumarDias } from "@/lib/agenda";
-import { ocupacionDelDia } from "@/lib/ocupacion";
+import { aHora, aMin, ahoraLima, fechaLarga, hora12, sumarDias } from "@/lib/agenda";
+import { agendaDelDia, horasDisponibles, quienAtiende } from "@/lib/ocupacion";
+import { sincronizarConPOS } from "@/lib/posReserva";
+import { avisarClienta } from "@/lib/avisos";
 import { actualizar, insertar, subirArchivo, supabaseConfigurado } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -45,6 +47,7 @@ export async function POST(req: Request) {
   const r = armar(sel, aj.servicios, aj.abono.monto);
   if (!r.paso1 || !r.paso2 || !r.tienePrincipal) return err("Revisa los servicios elegidos.");
   if (!datos.okDiseno) return err("Confirma el tipo de diseño elegido.");
+  if (!fotoRef) return err("Adjunta la foto de referencia de tu diseño.");
   const nombre = (datos.cliente?.nombre ?? "").trim().slice(0, 80);
   const celular = (datos.cliente?.celular ?? "").replace(/[^\d+]/g, "").slice(0, 15);
   const email = (datos.cliente?.email ?? "").trim().slice(0, 120);
@@ -69,9 +72,10 @@ export async function POST(req: Request) {
   const hoy = ahoraLima().fecha;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(datos.fecha) || datos.fecha < hoy || datos.fecha > sumarDias(hoy, AGENDA.diasAdelante)) return err("Elige una fecha válida.");
   if (!/^\d{2}:\d{2}$/.test(datos.hora)) return err("Elige una hora.");
-  const ocupados = await ocupacionDelDia(datos.fecha, AGENDA.manicuristas).catch(() => null);
-  if (!ocupados) return err("No pudimos revisar la agenda. Intenta de nuevo.", 500);
-  if (!horasLibres(datos.fecha, r.duracion, ocupados, aj.horario, AGENDA).includes(datos.hora)) return err("Esa hora acaba de ocuparse. Elige otra, por favor.", 409);
+  const ag = await agendaDelDia(datos.fecha, aj).catch((e) => { console.error(e); return null; });
+  if (!ag) return err("No pudimos revisar la agenda. Intenta de nuevo.", 500);
+  if (!horasDisponibles(datos.fecha, r.duracion, ag, aj).includes(datos.hora)) return err("Esa hora acaba de ocuparse. Elige otra, por favor.", 409);
+  const manicurista = quienAtiende(ag, aMin(datos.hora), r.duracion);
 
   const codigo = `LN-${datos.fecha.slice(2).replace(/-/g, "")}-${randomBytes(2).toString("hex").toUpperCase()}`;
   const horaFin = aHora(aMin(datos.hora) + r.duracion);
@@ -87,7 +91,7 @@ export async function POST(req: Request) {
 
   if (supabaseConfigurado()) {
     try {
-      const [fila] = (await insertar("reservas", {
+      const fila0 = {
         codigo,
         estado: tarjeta ? "pago_pendiente" : "por_validar",
         cliente_nombre: nombre,
@@ -98,6 +102,7 @@ export async function POST(req: Request) {
         hora_inicio: datos.hora,
         hora_fin: horaFin,
         duracion_min: r.duracion,
+        manicurista,
         items: r.items.map((s) => ({ codigo: s.codigo, nombre: s.nombre, grupo: s.grupo, etiqueta: s.etiqueta, precio: s.precio, duracion: s.duracion })),
         total: r.total,
         abono: cobro,
@@ -105,6 +110,12 @@ export async function POST(req: Request) {
         metodo_pago: datos.pago,
         notas: datos.notas?.trim().slice(0, 600) || null,
         detalle,
+      };
+      // Si la base aún no tiene la columna "manicurista", se guarda sin ella
+      const [fila] = (await insertar("reservas", fila0).catch((e) => {
+        if (!/manicurista/.test(String(e))) throw e;
+        const { manicurista: _m, ...resto } = fila0; void _m;
+        return insertar("reservas", resto);
       })) as { id: number }[];
       guardado = true;
 
@@ -133,6 +144,11 @@ export async function POST(req: Request) {
         }
         await actualizar(`reservas?id=eq.${fila.id}`, { mp_preferencia: pref.id });
         pagar = pref.link;
+      } else {
+        await Promise.all([
+          sincronizarConPOS(codigo).catch((e) => console.error("POS", e)),
+          avisarClienta(codigo, "recibida"),
+        ]);
       }
     } catch (e) {
       console.error("reserva", e);

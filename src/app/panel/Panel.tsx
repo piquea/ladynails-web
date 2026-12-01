@@ -14,6 +14,7 @@ type Reserva = {
   foto_manos: string | null; foto_referencia: string | null;
   detalle: { sistema: string | null; hecho_en: string | null; accion: string | null; diseno: string } | null; total: number; abono: number; saldo: number;
   metodo_pago: string; constancia: string | null; notas: string | null; creado_en: string; pagado_en: string | null; mp_pago_id: string | null;
+  manicurista?: string | null; pos_sync?: string | null;
 };
 type Bloqueo = { id: number; fecha: string; hora_inicio: string | null; hora_fin: string | null; cupos: number; motivo: string | null };
 type Reclamo = {
@@ -49,23 +50,45 @@ function diasHabiles(desde: string) {
   return n;
 }
 
-export default function Panel({ supabase }: { supabase: boolean }) {
-  const [tab, setTab] = useState<"reservas" | "agenda" | "reclamos" | "contenido">("reservas");
+type Vista = "resumen" | "reservas" | "agenda" | "reclamos" | "contenido";
+const MENU: { grupo: string; items: [Vista, string, string][] }[] = [
+  { grupo: "Reservas", items: [["resumen", "Resumen", "📊"], ["reservas", "Reservas", "🗓️"], ["agenda", "Bloqueos de agenda", "⏸️"]] },
+  { grupo: "Página web", items: [["contenido", "Contenido y precios", "🌸"]] },
+  { grupo: "Clientas", items: [["reclamos", "Libro de reclamaciones", "📕"]] },
+];
+
+export default function Panel({ supabase, equipo }: { supabase: boolean; equipo: string[] }) {
+  const [tab, setTab] = useState<Vista>("resumen");
+  const [filtroInicial, setFiltroInicial] = useState("activas");
+  const [menu, setMenu] = useState(false);
   const salir = async () => { await fetch("/api/panel/login", { method: "DELETE" }); location.reload(); };
+  const ir = (v: Vista, filtro = "activas") => { setFiltroInicial(filtro); setTab(v); setMenu(false); window.scrollTo({ top: 0 }); };
   return (
-    <div className="pn">
-      <header className="pn-top">
-        <div className="pn-marca"><img src="/marca/emblema-crema.png" alt="" width={300} height={251} /><span>Panel Lady Nails</span></div>
+    <div className="pn pn2">
+      <aside className={`pn-side ${menu ? "abierto" : ""}`}>
+        <div className="pn-side-top">
+          <div className="pn-logo"><img src="/marca/logo-crema.png" alt="Lady Nails" width={400} height={110} onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} /><span>Panel</span></div>
+          <button className="pn-hamb" onClick={() => setMenu(!menu)} aria-label="Menú">☰</button>
+        </div>
         <nav>
-          {([["reservas", "Reservas"], ["agenda", "Bloqueos de agenda"], ["reclamos", "Libro de reclamaciones"], ["contenido", "Contenido de la web"]] as const).map(([id, t]) => (
-            <button key={id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>{t}</button>
+          {MENU.map((g) => (
+            <div key={g.grupo}>
+              <p className="pn-grupo">{g.grupo}</p>
+              {g.items.map(([id, t, ico]) => (
+                <button key={id} className={tab === id ? "on" : ""} onClick={() => ir(id)}><span>{ico}</span>{t}</button>
+              ))}
+            </div>
           ))}
         </nav>
-        <div className="pn-acc"><a href="/" target="_blank">Ver web ↗</a><button onClick={salir}>Salir</button></div>
-      </header>
-      <main className="pn-main">
+        <div className="pn-side-pie">
+          <a href="/" target="_blank">Ver la web ↗</a>
+          <button onClick={salir}>Cerrar sesión</button>
+        </div>
+      </aside>
+      <main className="pn-main2">
         {!supabase && <p className="error">Supabase no está configurado: faltan SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY.</p>}
-        {tab === "reservas" && <Reservas />}
+        {tab === "resumen" && <Resumen ir={ir} />}
+        {tab === "reservas" && <Reservas key={filtroInicial} filtroInicial={filtroInicial} equipo={equipo} />}
         {tab === "agenda" && <Bloqueos />}
         {tab === "reclamos" && <Reclamos />}
         {tab === "contenido" && <Contenido />}
@@ -74,13 +97,120 @@ export default function Panel({ supabase }: { supabase: boolean }) {
   );
 }
 
+// ---------------- RESUMEN ----------------
+type DatosResumen = {
+  hoy: string; entraronHoy: number; ayer: number; registradoHoy: number; abonosHoy: number;
+  citasHoy: number; citasHoyPor: Record<string, number>; citasManana: number; citasMananaPor: Record<string, number>;
+  atencion: { porValidar: number; tarjeta: number; sinPOS: number | null; sinManicurista: number; reclamos: number };
+  porDia: { fecha: string; n: number }[];
+  mes: { total: number; reservas: number; ticket: number; anuladas: number; tarjeta: number };
+  ultimas: Reserva[]; proximas: Reserva[]; pos: boolean;
+};
+
+function saludo() {
+  const h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "America/Lima", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
+  return h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches";
+}
+const porTexto = (o: Record<string, number>) => Object.entries(o).map(([m, n]) => `${m}: ${n}`).join(" · ") || "Sin citas";
+
+function Resumen({ ir }: { ir: (v: Vista, filtro?: string) => void }) {
+  const [d, setD] = useState<DatosResumen | null>(null);
+  const [error, setError] = useState("");
+  const cargar = useCallback(async () => {
+    setError("");
+    try { setD(await api<DatosResumen>("/api/panel/resumen")); } catch (e) { setError((e as Error).message); }
+  }, []);
+  useEffect(() => { cargar(); }, [cargar]);
+  if (error) return <p className="error">{error}</p>;
+  if (!d) return <p className="ayuda">Cargando…</p>;
+  const max = Math.max(1, ...d.porDia.map((x) => x.n));
+  const nombreMes = new Date(`${d.hoy}T12:00:00Z`).toLocaleDateString("es-PE", { month: "long", timeZone: "UTC" });
+  const tarjetas: { n: number | null; t: string; s: string; c: string; ir: () => void }[] = [
+    { n: d.atencion.porValidar, t: "abonos por validar", s: "Revisa la captura y confirma", c: "amarillo", ir: () => ir("reservas", "por_validar") },
+    { n: d.atencion.sinManicurista, t: "citas sin manicurista", s: "Asígnalas en Reservas", c: "lila", ir: () => ir("reservas") },
+    { n: d.atencion.sinPOS, t: "sin pasar al punto de venta", s: d.pos ? "Reenvíalas desde Reservas" : "Conecta el POS (ver guía)", c: "rojo", ir: () => ir("reservas") },
+    { n: d.atencion.tarjeta, t: "pagos con tarjeta en curso", s: "Se liberan a los 30 min", c: "gris", ir: () => ir("reservas", "todas") },
+    { n: d.atencion.reclamos, t: "reclamos abiertos", s: "Libro de reclamaciones", c: "rojo", ir: () => ir("reclamos") },
+  ];
+  return (
+    <section>
+      <div className="pn-saludo">
+        <div><h1>{saludo()}, Lady Nails 💅🏻</h1><p>{fechaLarga(d.hoy)}</p></div>
+        <button className="pn-link" onClick={cargar}>↻ Actualizar</button>
+      </div>
+      <div className="pn-kpi4">
+        <div className="oscuro"><span>Reservas que entraron hoy</span><b>{d.entraronHoy}</b><small>Ayer: {d.ayer} · Registrado hoy: {soles(d.registradoHoy)}</small></div>
+        <div><span>Abonos confirmados hoy</span><b>{soles(d.abonosHoy)}</b><small>De reservas que entraron hoy</small></div>
+        <div><span>Citas de hoy</span><b>{d.citasHoy}</b><small>{porTexto(d.citasHoyPor)}</small></div>
+        <div><span>Citas de mañana</span><b>{d.citasManana}</b><small>{porTexto(d.citasMananaPor)}</small></div>
+      </div>
+      <div className="pn-card">
+        <p className="pn-cab">Requiere atención</p>
+        <div className="pn-aten">
+          {tarjetas.filter((t) => t.n !== null).map((t) => (
+            <button key={t.t} className={`pn-at ${t.n ? "" : "cero"}`} onClick={t.ir}>
+              <b className={`num ${t.c}`}>{t.n}</b><span><b>{t.t}</b><small>{t.s}</small></span><i>›</i>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="pn-dos">
+        <div className="pn-card">
+          <p className="pn-cab">Reservas registradas · últimos 14 días <span>{d.porDia.reduce((a, x) => a + x.n, 0)} reservas</span></p>
+          <div className="pn-barras">
+            {d.porDia.map((x, i) => (
+              <div key={x.fecha} title={`${fechaLarga(x.fecha)}: ${x.n}`}>
+                <em>{x.n || ""}</em>
+                <i style={{ height: `${(x.n / max) * 100}%` }} className={i === d.porDia.length - 1 ? "hoy" : ""} />
+                <small>{Number(x.fecha.slice(8))}</small>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="pn-card">
+          <p className="pn-cab">Ventas de {nombreMes} (confirmadas)</p>
+          <p className="pn-grande">{soles(d.mes.total)}</p>
+          <div className="pn-mini3">
+            <div><b>{d.mes.reservas}</b>reservas</div>
+            <div><b>{soles(d.mes.ticket)}</b>ticket promedio</div>
+            <div><b>{d.mes.anuladas}</b>anuladas</div>
+          </div>
+          <p className="ayuda" style={{ marginTop: 14 }}>💳 Con tarjeta: {d.mes.tarjeta} · Yape / transferencia: {d.mes.reservas - d.mes.tarjeta}</p>
+        </div>
+      </div>
+      <div className="pn-dos">
+        <div className="pn-card">
+          <p className="pn-cab">Últimas reservas <button className="pn-link" onClick={() => ir("reservas", "todas")}>Ver todas</button></p>
+          {!d.ultimas.length && <p className="ayuda">Aún no hay reservas.</p>}
+          {d.ultimas.map((r) => (
+            <div key={r.id} className="pn-fila">
+              <span><b>{r.cliente_nombre}</b><br /><small className="ayuda">{r.codigo} · {fechaLarga(r.fecha)} {hora12(r.hora_inicio.slice(0, 5))}</small></span>
+              <span style={{ textAlign: "right" }}><span className={`est ${ESTADO[r.estado]?.c}`}>{ESTADO[r.estado]?.t ?? r.estado}</span><br /><small>{soles(Number(r.total))}</small></span>
+            </div>
+          ))}
+        </div>
+        <div className="pn-card">
+          <p className="pn-cab">Próximas citas (7 días)</p>
+          {!d.proximas.length && <p className="ayuda">No hay citas próximas.</p>}
+          {d.proximas.map((r) => (
+            <div key={r.id} className="pn-fila">
+              <span><b>{fechaLarga(r.fecha).split(",")[0]} {hora12(r.hora_inicio.slice(0, 5))}</b> · {r.cliente_nombre}<br /><small className="ayuda">{r.items.filter((i) => i.grupo !== "diseno").map((i) => i.nombre).join(" + ")}</small></span>
+              <span className="tag">{r.manicurista || "Sin asignar"}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 // ---------------- RESERVAS ----------------
-function Reservas() {
+function Reservas({ filtroInicial, equipo }: { filtroInicial: string; equipo: string[] }) {
   const hoy = ahoraLima().fecha;
   const [desde, setDesde] = useState(hoy);
   const [hasta, setHasta] = useState(sumarDias(hoy, 7));
   const [lista, setLista] = useState<Reserva[] | null>(null);
-  const [filtro, setFiltro] = useState("activas");
+  const [filtro, setFiltro] = useState(filtroInicial);
   const [error, setError] = useState("");
   const [anulando, setAnulando] = useState<number | null>(null);
 
@@ -91,9 +221,9 @@ function Reservas() {
   }, [desde, hasta]);
   useEffect(() => { cargar(); }, [cargar]);
 
-  async function cambiar(r: Reserva, estado: string) {
+  async function cambiar(r: Reserva, estado: string | null, extra: Record<string, unknown> = {}) {
     try {
-      const { reserva } = await api<{ reserva: Reserva }>("/api/panel/reservas", { method: "PATCH", body: JSON.stringify({ id: r.id, estado }) });
+      const { reserva } = await api<{ reserva: Reserva }>("/api/panel/reservas", { method: "PATCH", body: JSON.stringify({ id: r.id, ...(estado ? { estado } : {}), ...extra }) });
       setLista((l) => l?.map((x) => (x.id === r.id ? reserva : x)) ?? null);
       setAnulando(null);
     } catch (e) { setError((e as Error).message); }
@@ -169,6 +299,17 @@ function Reservas() {
                     : <button className="pn-link" onClick={() => setAnulando(r.id)}>Anular</button>
                 )}
                 {r.estado === "anulada" && <button className="pn-link" onClick={() => cambiar(r, "por_validar")}>Reactivar</button>}
+                <span className="pn-mani">
+                  <select value={r.manicurista ?? ""} onChange={(e) => cambiar(r, null, { manicurista: e.target.value })} aria-label="Manicurista">
+                    <option value="">Sin asignar</option>
+                    {[...new Set([...equipo, ...(r.manicurista ? [r.manicurista] : [])])].map((m) => <option key={m}>{m}</option>)}
+                  </select>
+                  {r.estado !== "pago_pendiente" && (r.pos_sync === "ok"
+                    ? <span className="est verde" title="Registrada en la hoja Reservas Web del punto de venta">En POS ✓</span>
+                    : r.pos_sync && r.pos_sync !== "POS no configurado"
+                      ? <button className="pn-link" title={r.pos_sync} onClick={() => cambiar(r, null, { reenviar: true })}>⚠️ Reenviar al POS</button>
+                      : null)}
+                </span>
               </div>
             </article>
           ))}

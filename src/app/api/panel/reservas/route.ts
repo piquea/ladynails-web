@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { exigirSesion } from "@/lib/sesion";
 import { actualizar, consultar } from "@/lib/supabase";
+import { sincronizarConPOS } from "@/lib/posReserva";
+import { avisarClienta } from "@/lib/avisos";
 
 export const dynamic = "force-dynamic";
 const F = /^\d{4}-\d{2}-\d{2}$/;
@@ -21,13 +23,22 @@ export async function GET(req: Request) {
   }
 }
 
-// PATCH { id, estado }
+// PATCH { id, estado?, manicurista?, reenviar? }
 export async function PATCH(req: Request) {
   const no = await exigirSesion(); if (no) return no;
-  const { id, estado } = await req.json().catch(() => ({}));
-  if (!Number.isInteger(id) || !ESTADOS.includes(estado)) return NextResponse.json({ error: "Datos inválidos" }, { status: 400 });
+  const { id, estado, manicurista, reenviar } = await req.json().catch(() => ({}));
+  const cambios: Record<string, unknown> = {};
+  if (estado !== undefined) { if (!ESTADOS.includes(estado)) return NextResponse.json({ error: "Estado inválido" }, { status: 400 }); cambios.estado = estado; }
+  if (manicurista !== undefined) cambios.manicurista = typeof manicurista === "string" && manicurista.trim() ? manicurista.trim().slice(0, 40) : null;
+  if (!Number.isInteger(id) || (!Object.keys(cambios).length && !reenviar)) return NextResponse.json({ error: "Datos inválidos" }, { status: 400 });
   try {
-    const [r] = await actualizar(`reservas?id=eq.${id}`, { estado });
+    let [r] = Object.keys(cambios).length
+      ? await actualizar(`reservas?id=eq.${id}`, cambios)
+      : await consultar(`reservas?id=eq.${id}&select=*`);
+    if (r) {
+      await Promise.all([sincronizarConPOS(r.codigo), estado === "confirmada" ? avisarClienta(r.codigo, "confirmada") : null]);
+      [r] = await consultar(`reservas?id=eq.${id}&select=*`);
+    }
     return NextResponse.json({ reserva: r });
   } catch (e) {
     console.error(e);

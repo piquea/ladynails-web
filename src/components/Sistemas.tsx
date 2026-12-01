@@ -26,7 +26,8 @@ export default function Sistemas({ servicios: todos }: { servicios: Servicio[] }
           return (
             <button key={s.id} className="tarjeta-foto" onClick={() => setAbierto(s)}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={s.foto} alt="" loading="lazy" />
+              <img src={s.foto} alt="" loading="lazy" className="fondo" aria-hidden />
+              <img src={s.foto} alt="" loading="lazy" className="principal" />
               <div className="vidrio">
                 <h3>{s.nombre}</h3>
                 <p>{s.bajada}</p>

@@ -32,9 +32,11 @@ export type Item = Servicio & { etiqueta: string };
 export const DISENO_BASE = "DSN001";
 
 /** Arma la reserva: lista de servicios, totales y qué falta en cada paso */
-export function armar(sel: Seleccion, todos: Servicio[], montoAbono: number) {
+export function armar(entrada: Seleccion, todos: Servicio[], montoAbono: number) {
   const S = activos(todos);
-  const sis = SISTEMAS_ACTUALES.find((x) => x.id === sel.sistema);
+  const sis = SISTEMAS_ACTUALES.find((x) => x.id === entrada.sistema);
+  // Un sistema de otro studio (o el esmaltado en gel) no tiene retoque: siempre se retira
+  const sel: Seleccion = entrada.modo === "sistema" && sis && (entrada.lugar === "otro" || !sis.retoque) ? { ...entrada, accion: "retiro" } : entrada;
   const items: Item[] = [];
   const add = (c: string | undefined, etiqueta: string, precio?: number) => {
     const s = c ? buscar(S, c) : undefined;

@@ -12,7 +12,7 @@ import { DISENO_BASE, SISTEMAS_ACTUALES, armar, packSugerido, type Seleccion } f
 
 const PASOS = ["Tus manos", "Pedicure", "Diseño", "Fecha y hora", "Tus datos", "Abono"];
 type Listo = { codigo: string; whatsapp: string; guardado: boolean };
-type Props = Pick<Ajustes, "servicios" | "horario" | "agenda" | "abono" | "metodosPago" | "politicas"> & {
+type Props = Pick<Ajustes, "servicios" | "horario" | "agenda" | "abono" | "metodosPago" | "politicas" | "disenos"> & {
   whatsapp: string; direccion: string; tarjeta: { disponible: boolean; cobrar: "abono" | "total" };
 };
 const SUBS = [["Tradicionales", "Tradicionales"], ["Gel", "Gel"], ["Extensiones", "Sistemas y extensiones"]] as const;
@@ -58,7 +58,7 @@ function SubirFoto({ archivo, setArchivo, titulo, texto, icono = "📸" }: { arc
   );
 }
 
-export default function Reservar({ servicios: todos, horario, agenda: AGENDA, abono, metodosPago: METODOS_PAGO, politicas: POLITICAS, direccion, tarjeta }: Props) {
+export default function Reservar({ servicios: todos, horario, agenda: AGENDA, abono, metodosPago: METODOS_PAGO, politicas: POLITICAS, disenos, direccion, tarjeta }: Props) {
   const S = useMemo(() => activos(todos), [todos]);
   const sp = useSearchParams();
   const [paso, setPaso] = useState(0);
@@ -106,14 +106,19 @@ export default function Reservar({ servicios: todos, horario, agenda: AGENDA, ab
   useEffect(() => { window.scrollTo({ top: 0, behavior: "smooth" }); }, [paso, listo]);
 
   const sis = r.sistema;
-  const necesitaManicure = sel.modo === "libre" || (sel.modo === "sistema" && sel.accion === "retiro");
+  // Sistema de otro studio o esmaltado en gel: no hay retoque, siempre se retira
+  const soloRetiro = !!sis && (sel.lugar === "otro" || !sis.retoque);
+  const accion = soloRetiro ? "retiro" : sel.accion;
+  const necesitaManicure = sel.modo === "libre" || (sel.modo === "sistema" && accion === "retiro");
+  const fotosDiseno = disenos[sel.diseno ?? DISENO_BASE] ?? [];
   const packs = S.filter((s) => s.grupo === "manipedi");
   const sugerido = !r.conPack && sel.quierePedi ? packSugerido(sel.manicure, sel.pedicure, todos) : undefined;
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cliente.email.trim());
+  const faltaRef = paso === 2 && okDiseno && !fotoRef;
   const puede = [
     r.paso1,
     r.paso2,
-    okDiseno,
+    okDiseno && !!fotoRef,
     !!fecha && !!hora,
     cliente.nombre.trim().length >= 2 && cliente.celular.replace(/\D/g, "").length >= 9 && emailOk,
     acepto && (pago === "tarjeta" || !!archivo),
@@ -215,15 +220,23 @@ export default function Reservar({ servicios: todos, horario, agenda: AGENDA, ab
                 <div className="pestanas">
                   {SISTEMAS_ACTUALES.map((x) => (
                     <button key={x.id} className={`pestana ${sel.sistema === x.id ? "activa" : ""}`}
-                      onClick={() => set({ sistema: x.id, ...(x.retoque ? {} : { accion: "retiro" }) })}>{x.nombre}</button>
+                      onClick={() => set({ sistema: x.id, ...(x.retoque && sel.lugar !== "otro" ? {} : { accion: "retiro" }) })}>{x.nombre}</button>
                   ))}
                 </div>
                 {sis && <>
                   <h2 className="paso-sub">¿Dónde te lo hiciste?</h2>
                   <div className="pestanas">
                     <button className={`pestana ${sel.lugar === "ln" ? "activa" : ""}`} onClick={() => set({ lugar: "ln" })}>En Lady Nails</button>
-                    <button className={`pestana ${sel.lugar === "otro" ? "activa" : ""}`} onClick={() => set({ lugar: "otro" })}>En otro studio</button>
+                    <button className={`pestana ${sel.lugar === "otro" ? "activa" : ""}`} onClick={() => set({ lugar: "otro", accion: "retiro" })}>En otro studio</button>
                   </div>
+                  {sel.lugar && soloRetiro && (
+                    <div className="retiro-auto">
+                      <span className="ico">✦</span>
+                      <span><b>Retiro de {sis.nombre}: {sel.lugar === "ln" && sis.gratisLN ? "gratis por ser de Lady Nails" : soles(buscar(S, sis.retiro)?.precio ?? 0)}</b>
+                        {sel.lugar === "otro" ? "Los sistemas hechos en otro studio no se retocan: primero lo retiramos y luego eliges tu servicio nuevo." : "El esmaltado en gel no tiene retoque: se retira y eliges tu servicio nuevo."}</span>
+                    </div>
+                  )}
+                  {sel.lugar === "ln" && !soloRetiro && <>
                   <h2 className="paso-sub">¿Qué quieres hacer?</h2>
                   <div className="tarjetas-opc dos">
                     {sis.retoque ? (
@@ -236,17 +249,18 @@ export default function Reservar({ servicios: todos, horario, agenda: AGENDA, ab
                     )}
                     <button className={`lr-tipo ${sel.accion === "retiro" ? "on" : ""}`} onClick={() => set({ accion: "retiro" })}>
                       <b>Retirarlo y hacerme un servicio nuevo</b>
-                      <span>Retiro de {sis.nombre}: {sel.lugar === "ln" && sis.gratisLN ? "gratis por ser de Lady Nails" : soles(buscar(S, sis.retiro)?.precio ?? 0)} + el servicio que elijas.</span>
+                      <span>Retiro de {sis.nombre}: {sis.gratisLN ? "gratis por ser de Lady Nails" : soles(buscar(S, sis.retiro)?.precio ?? 0)} + el servicio que elijas.</span>
                     </button>
                   </div>
+                  </>}
                   <h2 className="paso-sub">Foto de tus manos <span className="opc">(opcional)</span></h2>
                   <SubirFoto archivo={fotoManos} setArchivo={setFotoManos} titulo="Sube una foto de cómo están tus uñas" texto="Nos ayuda a preparar tu cita" icono="✋" />
-                  <p className="aviso">⚠️ Una especialista evaluará el estado de tu sistema al enviarte la confirmación del servicio por WhatsApp. Si no está en condiciones para retoque, podría requerir retiro y el monto se ajustaría.</p>
+                  {accion === "retoque" && <p className="aviso">⚠️ Una especialista evaluará el estado de tu sistema al enviarte la confirmación del servicio por WhatsApp. Si no está en condiciones para retoque, podría requerir retiro y el monto se ajustaría.</p>}
                 </>}
               </div>
             )}
 
-            {necesitaManicure && (sel.modo === "libre" || (sis && sel.lugar)) && listaManicure}
+            {necesitaManicure && (sel.modo === "libre" || (sis && sel.lugar && accion)) && listaManicure}
           </section>
         )}
 
@@ -295,7 +309,7 @@ export default function Reservar({ servicios: todos, horario, agenda: AGENDA, ab
         {paso === 2 && (
           <section>
             <h1 className="titulo-m">¿Qué <span className="it">diseño</span> quieres?</h1>
-            <p className="ayuda">Elige el tipo según las indicaciones. Si tienes una referencia, adjúntala.</p>
+            <p className="ayuda">Elige el tipo según las indicaciones y mira los ejemplos. Luego adjunta la foto del diseño que quieres.</p>
             <div className="tarjetas-opc">
               {S.filter((s) => s.grupo === "diseno").map((s) => (
                 <button key={s.codigo} className={`lr-tipo ${(sel.diseno ?? DISENO_BASE) === s.codigo ? "on" : ""}`} onClick={() => set({ diseno: s.codigo })}>
@@ -304,8 +318,16 @@ export default function Reservar({ servicios: todos, horario, agenda: AGENDA, ab
                 </button>
               ))}
             </div>
-            <h2 className="paso-sub">Tu referencia <span className="opc">(opcional)</span></h2>
-            <SubirFoto archivo={fotoRef} setArchivo={setFotoRef} titulo="Adjunta la foto del diseño que te gusta" texto="Captura de Instagram, Pinterest o una foto" icono="🎨" />
+            {fotosDiseno.length > 0 && (
+              <div className="collage" key={sel.diseno ?? DISENO_BASE}>
+                <p className="grupo-tit" style={{ margin: "0 0 10px" }}>Ejemplos de diseño {S.find((s) => s.codigo === (sel.diseno ?? DISENO_BASE))?.nombre}</p>
+                <div className={`collage-fotos n${Math.min(fotosDiseno.length, 4)}`}>
+                  {fotosDiseno.slice(0, 6).map((u, i) => <img key={u + i} src={u} alt={`Ejemplo ${i + 1}`} loading="lazy" />)}
+                </div>
+              </div>
+            )}
+            <h2 className="paso-sub">Tu referencia *</h2>
+            <SubirFoto archivo={fotoRef} setArchivo={setFotoRef} titulo="Adjunta la foto del diseño que te gusta" texto="Obligatoria · captura de Instagram, Pinterest o una foto" icono="🎨" />
             <label className="acepto">
               <input type="checkbox" checked={okDiseno} onChange={(e) => setOkDiseno(e.target.checked)} />
               <span>Elegí mi tipo de diseño según las indicaciones. Si mi referencia corresponde a otro tipo, el diseño y su precio podrían ajustarse en la confirmación final por WhatsApp.</span>
@@ -407,6 +429,7 @@ export default function Reservar({ servicios: todos, horario, agenda: AGENDA, ab
         )}
 
         {error && <p className="error">{error}</p>}
+        {faltaRef && <p className="aviso">Adjunta la foto de referencia de tu diseño para continuar.</p>}
         <div className="nav-pasos">
           {paso > 0 ? <button className="btn btn-claro" onClick={() => setPaso(paso - 1)}>Atrás</button> : <Link href="/" className="btn btn-claro">Volver</Link>}
           {paso < 5
@@ -427,6 +450,7 @@ export default function Reservar({ servicios: todos, horario, agenda: AGENDA, ab
         {fecha && hora && <p className="res-cuando">{fechaLarga(fecha)}<br />{hora12(hora)} · {duracionTexto(r.duracion)}</p>}
         {r.tienePrincipal && (
           <div className="res-total">
+            <p className="tiempo"><span>Tiempo total</span><span>{duracionTexto(r.duracion)}</span></p>
             <p><span>Total</span><span>{soles(r.total)}</span></p>
             <p className="abono"><span>{pago === "tarjeta" && cobroTarjeta === r.total ? "Pago con tarjeta" : "Abono para separar"}</span><span>{soles(pago === "tarjeta" ? cobroTarjeta : r.abono)}</span></p>
             <p><span>Saldo en el studio</span><span>{soles(pago === "tarjeta" ? r.total - cobroTarjeta : r.saldo)}</span></p>

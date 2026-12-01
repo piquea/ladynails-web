@@ -1,6 +1,4 @@
-import type { AGENDA, Horario } from "@/config/negocio";
-
-type Agenda = typeof AGENDA;
+import type { Horario } from "@/config/negocio";
 
 export const aMin = (h: string) => {
   const [a, b] = h.split(":").map(Number);
@@ -55,30 +53,4 @@ export function textoHorario(horario: Horario) {
     const h = horario[g.dias[0]];
     return { dias, horas: h ? `${hora12(h.abre)} – ${hora12(h.cierra)}` : "Cerrado" };
   });
-}
-
-export type Ocupado = { inicio: number; fin: number; cupos?: number };
-
-/**
- * Horas de inicio libres para una cita de `duracion` minutos.
- * Una hora sirve si en todo el rango hay menos citas a la vez que manicuristas.
- */
-export function horasLibres(fecha: string, duracion: number, ocupados: Ocupado[], horario: Horario, agenda: Agenda) {
-  const h = horario[diaSemana(fecha)];
-  if (!h) return [];
-  const ahora = ahoraLima();
-  if (fecha < ahora.fecha) return [];
-  const minimo = fecha === ahora.fecha ? ahora.min + agenda.anticipacionHoras * 60 : 0;
-  const abre = aMin(h.abre), cierra = aMin(h.cierra), dur = Math.max(duracion, agenda.intervaloMin);
-  const libres: string[] = [];
-  for (let ini = abre; ini + dur <= cierra; ini += agenda.intervaloMin) {
-    if (ini < minimo) continue;
-    let ok = true;
-    for (let t = ini; t < ini + dur && ok; t += 15) {
-      const usados = ocupados.filter((o) => o.inicio <= t && t < o.fin).reduce((a, o) => a + (o.cupos ?? 1), 0);
-      if (usados >= agenda.manicuristas) ok = false;
-    }
-    if (ok) libres.push(aHora(ini));
-  }
-  return libres;
 }

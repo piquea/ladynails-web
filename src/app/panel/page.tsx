@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { autenticado, panelConfigurado } from "@/lib/sesion";
 import { supabaseConfigurado } from "@/lib/supabase";
+import { obtenerAjustes } from "@/lib/ajustes";
 import Login from "./Login";
 import Panel from "./Panel";
 
@@ -18,5 +19,6 @@ export default async function Pagina() {
       </main>
     );
   if (!(await autenticado())) return <Login />;
-  return <Panel supabase={supabaseConfigurado()} />;
+  const aj = await obtenerAjustes();
+  return <Panel supabase={supabaseConfigurado()} equipo={aj.equipo} />;
 }

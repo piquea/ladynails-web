@@ -18,7 +18,7 @@ export default async function Pagina() {
         <Suspense>
           <Reservar
             servicios={aj.servicios} horario={aj.horario} agenda={aj.agenda} abono={aj.abono}
-            metodosPago={aj.metodosPago} politicas={aj.politicas}
+            metodosPago={aj.metodosPago} politicas={aj.politicas} disenos={aj.disenos}
             whatsapp={aj.negocio.whatsapp} direccion={aj.negocio.direccion}
             tarjeta={{ disponible: aj.tarjeta.activo && mpConfigurado(), cobrar: aj.tarjeta.cobrar }}
           />
