@@ -1,5 +1,5 @@
 import { enviarAlPOS, posConfigurado } from "@/lib/pos";
-import { actualizar, consultar } from "@/lib/supabase";
+import { actualizar, consultar, descargarArchivo } from "@/lib/supabase";
 
 const ESTADO_POS: Record<string, string> = {
   por_validar: "Por validar abono",
@@ -22,6 +22,16 @@ export async function sincronizarConPOS(codigo: string) {
   // Un pago con tarjeta que no se terminó no se manda al POS
   if (r.estado === "pago_pendiente") return "pendiente";
   const d = r.detalle ?? {};
+  // La primera vez (cuando el POS registra el servicio) se mandan la referencia y la foto de manos para Drive
+  const imagen = async (ruta: unknown) => {
+    if (r.nro_pos || typeof ruta !== "string" || !ruta || /\.pdf$/i.test(ruta)) return null;
+    try {
+      const a = await descargarArchivo("constancias", ruta);
+      if (a.datos.length > 7 * 1024 * 1024) return null;
+      return { base64: a.datos.toString("base64"), mimeType: a.tipo };
+    } catch { return null; }
+  };
+  const [disenoImg, manosImg] = await Promise.all([imagen(r.foto_referencia), imagen(r.foto_manos)]);
   const resultado = await enviarAlPOS({
     codigo: r.codigo,
     nro: r.nro_pos ?? "",
@@ -44,6 +54,8 @@ export async function sincronizarConPOS(codigo: string) {
     diseno: d.diseno ?? "",
     items: r.items.map((i) => ({ codigo: (i as { codigo?: string }).codigo ?? "", nombre: i.nombre, etiqueta: i.etiqueta ?? "", precio: i.precio })),
     notas: r.notas ?? "",
+    disenoImg,
+    manosImg,
     fotos: [r.constancia && "constancia", r.foto_manos && "manos", r.foto_referencia && "referencia"].filter(Boolean).join(", "),
   });
   const estado = resultado.estado.startsWith("ok") ? "ok" : resultado.estado;

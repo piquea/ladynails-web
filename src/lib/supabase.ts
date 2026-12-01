@@ -59,3 +59,11 @@ export async function linkTemporal(bucket: string, ruta: string) {
   const j = await res.json();
   return `${URL}/storage/v1${j.signedURL}`;
 }
+
+/** Descarga un archivo privado (para mandarlo al POS) */
+export async function descargarArchivo(bucket: string, ruta: string) {
+  if (!URL || !KEY) throw new Error("Supabase no está configurado");
+  const res = await fetch(`${URL}/storage/v1/object/${bucket}/${ruta}`, { headers: cab(), cache: "no-store" });
+  if (!res.ok) throw new Error(`Storage ${res.status}`);
+  return { datos: Buffer.from(await res.arrayBuffer()), tipo: res.headers.get("content-type") || "image/jpeg" };
+}
